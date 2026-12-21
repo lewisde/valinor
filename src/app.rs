@@ -13,6 +13,7 @@ use crate::views::file_search::file_search_ui::FileSearch;
 use crate::views::panels::tabs::editor::EditorTab;
 use crate::views::panels::tabs::welcome::WelcomeTab;
 use crate::views::tab_switcher::tab_switcher_ui::TabSwitcher;
+use crate::views::terminal_panel::TerminalPanel;
 use crate::{
     fs::{FSLocal, FSTransport},
     state::EditorCommands,
@@ -21,6 +22,7 @@ use crate::{global_defaults::GlobalDefaults, state::KeyboardShortcuts};
 use freya::helpers::from_fn;
 use freya::prelude::*;
 use freya::radio::*;
+use freya::terminal::{CommandBuilder, TerminalHandle, TerminalId};
 use futures::StreamExt;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -119,6 +121,14 @@ impl App for AppView {
             })
         });
 
+        // Keep terminal session alive for the lifetime of the app.
+        let terminal_handle = use_state(|| {
+            let mut cmd = CommandBuilder::new("bash");
+            cmd.env("TERM", "xterm-256color");
+            cmd.env("COLORTERM", "truecolor");
+            TerminalHandle::new(TerminalId::new(), cmd, None).ok()
+        });
+
         let mut editor_commands = use_hook(|| State::create(EditorCommands::default()));
         let mut keyboard_shorcuts = use_hook(|| State::create(KeyboardShortcuts::default()));
 
@@ -160,9 +170,13 @@ impl App for AppView {
             app_state.commit_tab_switcher();
         };
 
-        let (focused_view, side_panel) = {
+        let (focused_view, side_panel, terminal_visible) = {
             let app_state = radio_app_state.read();
-            (app_state.focused_view, app_state.side_panel)
+            (
+                app_state.focused_view,
+                app_state.side_panel,
+                app_state.terminal_visible,
+            )
         };
 
         let app_state_writable = radio_app_state.slice_mut_current(|s| s).into_writable();
@@ -335,7 +349,7 @@ impl App for AppView {
                 container = container.panel(
                     ResizablePanel::new(PanelSize::px(225.))
                         .order(0usize)
-                        .min_size(10.)
+                        .min_size(1.)
                         .child(match panel {
                             EditorSidePanel::FileExplorer => FileExplorer,
                         }),
@@ -372,7 +386,28 @@ impl App for AppView {
             .child(
                 rect()
                     .height(Size::func(|ctx| Some(ctx.parent - 31.)))
-                    .child(main_container),
+                    .child(if terminal_visible {
+                        ResizableContainer::new()
+                            .direction(Direction::Vertical)
+                            .panel(
+                                ResizablePanel::new(PanelSize::percent(70.))
+                                    .order(0usize)
+                                    .min_size(1.)
+                                    .child(main_container),
+                            )
+                            .panel(
+                                ResizablePanel::new(PanelSize::percent(30.))
+                                    .order(1usize)
+                                    .min_size(1.)
+                                    .child(TerminalPanel {
+                                        handle: terminal_handle.read().clone(),
+                                        font_size: radio_app_state.read().font_size(),
+                                    }),
+                            )
+                            .into_element()
+                    } else {
+                        main_container.into_element()
+                    }),
             )
             .child(StatusBar { focused_view })
     }

@@ -102,6 +102,8 @@ pub struct AppState {
     pub file_explorer: FileExplorerState,
     pub file_icons: FileIcons,
 
+    pub terminal_visible: bool,
+
     pub task_sender: UnboundedSender<AppTask>,
 }
 
@@ -143,6 +145,7 @@ impl AppState {
             default_transport,
             file_explorer: FileExplorerState::new(),
             file_icons: FileIcons::new(),
+            terminal_visible: false,
             task_sender,
         }
     }
@@ -153,6 +156,10 @@ impl AppState {
         } else {
             Some(side_panel)
         };
+    }
+
+    pub fn toggle_terminal(&mut self) {
+        self.terminal_visible = !self.terminal_visible;
     }
 
     pub fn set_settings(&mut self, settings: AppSettings) {

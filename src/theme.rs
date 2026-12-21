@@ -51,6 +51,14 @@ pub fn github_dark_theme() -> Theme {
             size: Preference::Specific(8.0),
         },
     );
+    theme.set(
+        "resizable_handle",
+        ResizableHandleThemePreference {
+            background: Preference::Reference("border"),
+            hover_background: Preference::Reference("focus"),
+            corner_radius: Preference::Specific(CornerRadius::new_all(0.)),
+        },
+    );
 
     theme
 }

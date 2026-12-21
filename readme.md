@@ -51,15 +51,25 @@ cargo install valin
 - `Alt -`: Close Panel
 - `Alt ArrowsLeft/Right`: Focus the previous/next panels
 - `Ctrl W`: Close Tab
-- `Ctrl P`: Toggle Commander
+- `Ctrl P`: Search Files
+- `Ctrl Shift P`: Toggle Commander
+- `Ctrl \``: Toggle Terminal panel
+- `Escape`: Close popup / focus previous view
+- `Ctrl Tab`: Cycle tab switcher (forward)
+- `Ctrl Shift Tab`: Cycle tab switcher (backward)
 - `Arrows`: Navigate the files explorer when focused
+- `Enter`: Open file / toggle folder in the files explorer (when focused)
 - `Alt ArrowsUp/Down`: Scroll the editor and the cursor with increased speed
 - `Ctrl ArrowsUp/Down`: Scroll the cursor with increased speed
 - `Ctrl/Meta Z`: Undo
 - `Ctrl/Meta Y`: Redo
 - `Ctrl/Meta X`: Cut
 - `Ctrl/Meta C`: Copy
-- `Ctrl/Meta V`: paste
+- `Ctrl/Meta V`: Paste
 - `Ctrl/Meta S`: Save
+
+Notes:
+- There is no "Open File" dialog shortcut yet; open files from the files explorer or with `Ctrl P` (Search Files).
+- Find in file / search across files is not implemented yet.
 
 [MIT License](./LICENSE.md)

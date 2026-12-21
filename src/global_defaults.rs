@@ -97,6 +97,11 @@ pub mod GlobalDefaults {
                     _ if is_pressing_alt && data.key == Key::Named(NamedKey::ArrowLeft) => {
                         commands.trigger(FocusPreviousPanelCommand::id());
                     }
+                    // Pressing `Ctrl Backtick` to toggle terminal
+                    Code::Backquote if is_pressing_ctrl => {
+                        let mut app_state = radio_app_state.write_channel(Channel::Global);
+                        app_state.toggle_terminal();
+                    }
                     _ => return false,
                 }
                 true
