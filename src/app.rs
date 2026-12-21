@@ -137,6 +137,7 @@ impl App for AppView {
                 &mut keyboard_shorcuts.write(),
                 &mut editor_commands.write(),
                 radio_app_state,
+                terminal_handle.read().clone(),
             );
             EditorTab::init(
                 &mut keyboard_shorcuts.write(),
@@ -414,6 +415,7 @@ impl App for AppView {
                                             .child(TerminalPanel {
                                                 handle: terminal_handle.read().clone(),
                                                 font_size: radio_app_state.read().font_size(),
+                                                radio_app_state,
                                             }),
                                     ),
                             )

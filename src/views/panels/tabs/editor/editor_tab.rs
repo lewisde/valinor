@@ -64,7 +64,7 @@ impl PanelTab for EditorTab {
                         || matches!(
                             e.code,
                             Code::KeyS | Code::KeyW | Code::KeyP | Code::KeyO | Code::Tab
-                            | Code::Backquote
+                            | Code::KeyB | Code::Backquote
                                 if cmd || cmd_shift
                         );
                     if is_global_shortcut {

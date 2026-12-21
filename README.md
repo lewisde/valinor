@@ -58,6 +58,7 @@ cargo install valin
 - `Ctrl/Cmd F3`: Toggle FPS overlay
 - `Ctrl/Cmd \``: Toggle Terminal panel
 - `Ctrl/Cmd B`: Build/run (`cargo run`) in the Terminal panel
+- The Terminal starts in the open project folder when one is open
 - `Escape`: Close popup / focus previous view
 - `Ctrl/Cmd Tab`: Cycle tab switcher (forward)
 - `Ctrl/Cmd Shift Tab`: Cycle tab switcher (backward)

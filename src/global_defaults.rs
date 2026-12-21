@@ -1,9 +1,11 @@
 use freya::prelude::spawn_forever;
+use freya::terminal::TerminalHandle;
+use tracing::info;
 
 use crate::{
     state::{
         Channel, CommandRunContext, EditorCommand, EditorSidePanel, EditorView, RadioAppState,
-        command_matches,
+        command_matches, shell_escape_path,
     },
     views::file_explorer::file_explorer_ui::{ExplorerItem, FolderState, read_folder_as_items},
     views::panels::tabs::editor::EditorTab,
@@ -20,15 +22,17 @@ pub mod GlobalDefaults {
     };
 
     use super::{
-        ClosePanelCommand, CloseTabCommand, CycleTabSwitcherBackCommand, CycleTabSwitcherCommand,
-        FocusNextPanelCommand, FocusPreviousPanelCommand, OpenFileCommand, OpenFileSearchCommand,
-        OpenFolderCommand, OpenSettingsCommand, SplitPanelCommand, ToggleCommanderCommand,
+        BuildRunCommand, ClosePanelCommand, CloseTabCommand, CycleTabSwitcherBackCommand,
+        CycleTabSwitcherCommand, FocusNextPanelCommand, FocusPreviousPanelCommand, OpenFileCommand,
+        OpenFileSearchCommand, OpenFolderCommand, OpenSettingsCommand, SplitPanelCommand,
+        TerminalHandle, ToggleCommanderCommand,
     };
 
     pub fn init(
         keyboard_shorcuts: &mut KeyboardShortcuts,
         commands: &mut EditorCommands,
         radio_app_state: RadioAppState,
+        terminal_handle: Option<TerminalHandle>,
     ) {
         // Register Commands
         commands.register(SplitPanelCommand(radio_app_state));
@@ -40,7 +44,8 @@ pub mod GlobalDefaults {
         commands.register(FocusPreviousPanelCommand(radio_app_state));
         commands.register(OpenFileSearchCommand(radio_app_state));
         commands.register(OpenFileCommand(radio_app_state));
-        commands.register(OpenFolderCommand(radio_app_state));
+        commands.register(OpenFolderCommand(radio_app_state, terminal_handle.clone()));
+        commands.register(BuildRunCommand(radio_app_state, terminal_handle));
         commands.register(CycleTabSwitcherCommand(radio_app_state));
         commands.register(CycleTabSwitcherBackCommand(radio_app_state));
 
@@ -120,6 +125,10 @@ pub mod GlobalDefaults {
                     Code::Backquote if is_pressing_cmd => {
                         let mut app_state = radio_app_state.write_channel(Channel::Global);
                         app_state.toggle_terminal();
+                    }
+                    // Pressing `Ctrl/Cmd B` to build/run in the terminal
+                    Code::KeyB if is_pressing_cmd => {
+                        commands.trigger(BuildRunCommand::id());
                     }
                     _ => return false,
                 }
@@ -477,7 +486,7 @@ impl EditorCommand for OpenFileCommand {
 
 /// Open a folder using the native folder dialog.
 #[derive(Clone)]
-pub struct OpenFolderCommand(pub RadioAppState);
+pub struct OpenFolderCommand(pub RadioAppState, pub Option<TerminalHandle>);
 
 impl OpenFolderCommand {
     pub fn id() -> &'static str {
@@ -500,6 +509,7 @@ impl EditorCommand for OpenFolderCommand {
 
     fn run(&self, _ctx: &mut CommandRunContext) {
         let mut radio_app_state = self.0;
+        let terminal_handle = self.1.clone();
         spawn_forever(async move {
             let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
                 return;
@@ -509,6 +519,15 @@ impl EditorCommand for OpenFolderCommand {
             let items = read_folder_as_items(&path, &transport)
                 .await
                 .unwrap_or_default();
+
+            // Move the terminal to the opened project so manual commands and
+            // build/run start in the right place.
+            if let Some(handle) = &terminal_handle {
+                let command = format!("cd {}\n", shell_escape_path(&path));
+                if let Err(err) = handle.write(command.as_bytes()) {
+                    info!("Failed to send cd command to the terminal: {err}");
+                }
+            }
 
             // File explorer state lives on its own radio channel, while focus
             // and side-panel visibility are global. Notify both.
@@ -523,5 +542,52 @@ impl EditorCommand for OpenFolderCommand {
             app_state.side_panel = Some(EditorSidePanel::FileExplorer);
             app_state.focus_view(EditorView::FilesExplorer);
         });
+    }
+}
+
+/// Build and run the current project by sending `cargo run` to the terminal panel.
+#[derive(Clone)]
+pub struct BuildRunCommand(pub RadioAppState, pub Option<TerminalHandle>);
+
+impl BuildRunCommand {
+    pub fn id() -> &'static str {
+        "build-run"
+    }
+}
+
+impl EditorCommand for BuildRunCommand {
+    fn matches(&self, input: &str) -> bool {
+        command_matches(self.text(), input)
+    }
+
+    fn id(&self) -> &str {
+        Self::id()
+    }
+
+    fn text(&self) -> &str {
+        "Build / Run"
+    }
+
+    fn run(&self, _ctx: &mut CommandRunContext) {
+        let mut radio_app_state = self.0;
+        let mut app_state = radio_app_state.write_channel(Channel::Global);
+        app_state.terminal_visible = true;
+
+        let project_dir = app_state
+            .file_explorer
+            .folders
+            .last()
+            .map(|folder| folder.path().to_path_buf());
+        drop(app_state);
+
+        if let Some(handle) = &self.1 {
+            let command = match project_dir {
+                Some(path) => format!("cd {} && cargo run\n", shell_escape_path(&path)),
+                None => "cargo run\n".to_owned(),
+            };
+            if let Err(err) = handle.write(command.as_bytes()) {
+                info!("Failed to send build/run command to the terminal: {err}");
+            }
+        }
     }
 }

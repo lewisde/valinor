@@ -1,16 +1,40 @@
 use freya::prelude::*;
 use freya::terminal::*;
 
+use crate::state::{RadioAppState, is_cmd, shell_escape_path};
+
 /// A terminal panel that can be shown below the editor.
 #[derive(Clone, PartialEq)]
 pub struct TerminalPanel {
     pub handle: Option<TerminalHandle>,
     pub font_size: f32,
+    pub radio_app_state: RadioAppState,
 }
 
 impl Component for TerminalPanel {
     fn render(&self) -> impl IntoElement {
         let a11y_id = use_a11y();
+
+        let handle_for_cwd = self.handle.clone();
+        let radio_app_state = self.radio_app_state;
+        use_hook(move || {
+            let Some(handle) = handle_for_cwd else {
+                return;
+            };
+            let Some(project_dir) = radio_app_state
+                .read()
+                .file_explorer
+                .folders
+                .last()
+                .map(|folder| folder.path().to_path_buf())
+            else {
+                return;
+            };
+            let command = format!("cd {}\n", shell_escape_path(&project_dir));
+            if let Err(err) = handle.write(command.as_bytes()) {
+                tracing::info!("Failed to set terminal directory: {err}");
+            }
+        });
 
         rect()
             .expanded()
@@ -28,6 +52,9 @@ impl Component for TerminalPanel {
                             .a11y_id(a11y_id)
                             .on_mouse_down(move |_| a11y_id.request_focus())
                             .on_key_down(move |e: Event<KeyboardEventData>| {
+                                if e.code == Code::KeyB && is_cmd(e.modifiers) {
+                                    return;
+                                }
                                 let _ = handle.write_key(&e.key, e.modifiers);
                             }),
                     )
