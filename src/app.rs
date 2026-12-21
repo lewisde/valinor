@@ -348,6 +348,7 @@ impl App for AppView {
             if let Some(panel) = side_panel {
                 container = container.panel(
                     ResizablePanel::new(PanelSize::px(225.))
+                        .key("side-panel")
                         .order(0usize)
                         .min_size(1.)
                         .child(match panel {
@@ -358,7 +359,7 @@ impl App for AppView {
 
             container = container.panel(
                 ResizablePanel::new(PanelSize::percent(100.))
-                    .key(side_panel.is_some())
+                    .key(("docking-area", side_panel.is_some()))
                     .order(1usize)
                     .child(docking_area),
             );
@@ -387,26 +388,39 @@ impl App for AppView {
                 rect()
                     .height(Size::func(|ctx| Some(ctx.parent - 31.)))
                     .child(if terminal_visible {
-                        ResizableContainer::new()
-                            .direction(Direction::Vertical)
-                            .panel(
-                                ResizablePanel::new(PanelSize::percent(70.))
-                                    .order(0usize)
-                                    .min_size(1.)
-                                    .child(main_container),
-                            )
-                            .panel(
-                                ResizablePanel::new(PanelSize::percent(30.))
-                                    .order(1usize)
-                                    .min_size(1.)
-                                    .child(TerminalPanel {
-                                        handle: terminal_handle.read().clone(),
-                                        font_size: radio_app_state.read().font_size(),
-                                    }),
+                        // Distinct key so Freya doesn't reuse the horizontal
+                        // main_container's ResizableContext for this split.
+                        rect()
+                            .key("terminal-split")
+                            .expanded()
+                            .child(
+                                ResizableContainer::new()
+                                    .direction(Direction::Vertical)
+                                    .panel(
+                                        ResizablePanel::new(PanelSize::percent(90.)) //editor/main area
+                                            .key("terminal-editor")
+                                            .order(0usize)
+                                            .min_size(1.)
+                                            .child(main_container),
+                                    )
+                                    .panel(
+                                        ResizablePanel::new(PanelSize::percent(10.))
+                                            .key("terminal-panel")
+                                            .order(1usize)
+                                            .min_size(1.)
+                                            .child(TerminalPanel {
+                                                handle: terminal_handle.read().clone(),
+                                                font_size: radio_app_state.read().font_size(),
+                                            }),
+                                    ),
                             )
                             .into_element()
                     } else {
-                        main_container.into_element()
+                        rect()
+                            .key("main-only")
+                            .expanded()
+                            .child(main_container)
+                            .into_element()
                     }),
             )
             .child(StatusBar { focused_view })

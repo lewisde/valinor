@@ -85,10 +85,8 @@ fn main() {
         LaunchConfig::default()
             .with_plugin(
                 PerformanceOverlayPlugin::default()
-                    .with_toggle_shortcut(
-                        Key::Character("o".to_string()),
-                        Modifiers::ctrl_or_meta(),
-                    )
+                    // Ctrl/Cmd+O is reserved for opening a file.
+                    .with_toggle_shortcut(Key::Named(NamedKey::F3), Modifiers::ctrl_or_meta())
                     .with_visible(args.fps),
             )
             .with_window(

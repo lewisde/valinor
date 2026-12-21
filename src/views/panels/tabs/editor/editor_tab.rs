@@ -62,7 +62,7 @@ impl PanelTab for EditorTab {
                     let ctrl_shift = e.modifiers == (Modifiers::CONTROL | Modifiers::SHIFT);
                     let is_global_shortcut = alt
                         || matches!(e.code, Code::KeyS | Code::KeyW | Code::Backquote if ctrl)
-                        || matches!(e.code, Code::KeyP | Code::Tab if ctrl || ctrl_shift);
+                        || matches!(e.code, Code::KeyP | Code::KeyO | Code::Tab if ctrl || ctrl_shift);
                     if is_global_shortcut {
                         // Skip editor processing and let GlobalKeyDown fire;
                         // calling `prevent_default()` here would cancel it.

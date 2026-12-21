@@ -53,6 +53,9 @@ cargo install valin
 - `Ctrl W`: Close Tab
 - `Ctrl P`: Search Files
 - `Ctrl Shift P`: Toggle Commander
+- `Ctrl O`: Open File (native file dialog)
+- `Ctrl Shift O`: Open Folder (native folder dialog)
+- `Ctrl F3`: Toggle FPS overlay
 - `Ctrl \``: Toggle Terminal panel
 - `Escape`: Close popup / focus previous view
 - `Ctrl Tab`: Cycle tab switcher (forward)
@@ -69,7 +72,6 @@ cargo install valin
 - `Ctrl/Meta S`: Save
 
 Notes:
-- There is no "Open File" dialog shortcut yet; open files from the files explorer or with `Ctrl P` (Search Files).
 - Find in file / search across files is not implemented yet.
 
 [MIT License](./LICENSE.md)

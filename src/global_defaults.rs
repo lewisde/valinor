@@ -1,5 +1,11 @@
+use freya::prelude::spawn_forever;
+
 use crate::{
-    state::{Channel, CommandRunContext, EditorCommand, EditorView, RadioAppState},
+    state::{
+        Channel, CommandRunContext, EditorCommand, EditorSidePanel, EditorView, RadioAppState,
+    },
+    views::file_explorer::file_explorer_ui::{ExplorerItem, FolderState, read_folder_as_items},
+    views::panels::tabs::editor::EditorTab,
     views::panels::tabs::settings::Settings,
 };
 
@@ -11,8 +17,8 @@ pub mod GlobalDefaults {
 
     use super::{
         ClosePanelCommand, CloseTabCommand, CycleTabSwitcherBackCommand, CycleTabSwitcherCommand,
-        FocusNextPanelCommand, FocusPreviousPanelCommand, OpenFileSearchCommand,
-        OpenSettingsCommand, SplitPanelCommand, ToggleCommanderCommand,
+        FocusNextPanelCommand, FocusPreviousPanelCommand, OpenFileCommand, OpenFileSearchCommand,
+        OpenFolderCommand, OpenSettingsCommand, SplitPanelCommand, ToggleCommanderCommand,
     };
 
     pub fn init(
@@ -29,6 +35,8 @@ pub mod GlobalDefaults {
         commands.register(FocusNextPanelCommand(radio_app_state));
         commands.register(FocusPreviousPanelCommand(radio_app_state));
         commands.register(OpenFileSearchCommand(radio_app_state));
+        commands.register(OpenFileCommand(radio_app_state));
+        commands.register(OpenFolderCommand(radio_app_state));
         commands.register(CycleTabSwitcherCommand(radio_app_state));
         commands.register(CycleTabSwitcherBackCommand(radio_app_state));
 
@@ -59,6 +67,14 @@ pub mod GlobalDefaults {
                     // Pressing `Ctrl P`
                     Code::KeyP if is_pressing_ctrl => {
                         commands.trigger(OpenFileSearchCommand::id());
+                    }
+                    // Pressing `Ctrl Shift O`
+                    Code::KeyO if is_pressing_ctrl_shift => {
+                        commands.trigger(OpenFolderCommand::id());
+                    }
+                    // Pressing `Ctrl O`
+                    Code::KeyO if is_pressing_ctrl => {
+                        commands.trigger(OpenFileCommand::id());
                     }
                     // Pressing `Alt E`
                     Code::KeyE if is_pressing_alt => {
@@ -416,5 +432,93 @@ impl EditorCommand for CycleTabSwitcherBackCommand {
         let mut radio_app_state = self.0;
         let mut app_state = radio_app_state.write_channel(Channel::Global);
         app_state.cycle_tab_switcher(true);
+    }
+}
+
+/// Open a file using the native file dialog.
+#[derive(Clone)]
+pub struct OpenFileCommand(pub RadioAppState);
+
+impl OpenFileCommand {
+    pub fn id() -> &'static str {
+        "open-file"
+    }
+}
+
+impl EditorCommand for OpenFileCommand {
+    fn matches(&self, input: &str) -> bool {
+        self.text().to_lowercase().contains(&input.to_lowercase())
+    }
+
+    fn id(&self) -> &str {
+        Self::id()
+    }
+
+    fn text(&self) -> &str {
+        "Open File"
+    }
+
+    fn run(&self, _ctx: &mut CommandRunContext) {
+        let mut radio_app_state = self.0;
+        spawn_forever(async move {
+            let Some(file) = rfd::AsyncFileDialog::new().pick_file().await else {
+                return;
+            };
+            let path = file.path().to_owned();
+            let transport = radio_app_state.read().default_transport.clone();
+            let mut app_state = radio_app_state.write_channel(Channel::Global);
+            EditorTab::open_with(radio_app_state, &mut app_state, path, transport.as_read());
+        });
+    }
+}
+
+/// Open a folder using the native folder dialog.
+#[derive(Clone)]
+pub struct OpenFolderCommand(pub RadioAppState);
+
+impl OpenFolderCommand {
+    pub fn id() -> &'static str {
+        "open-folder"
+    }
+}
+
+impl EditorCommand for OpenFolderCommand {
+    fn matches(&self, input: &str) -> bool {
+        self.text().to_lowercase().contains(&input.to_lowercase())
+    }
+
+    fn id(&self) -> &str {
+        Self::id()
+    }
+
+    fn text(&self) -> &str {
+        "Open Folder"
+    }
+
+    fn run(&self, _ctx: &mut CommandRunContext) {
+        let mut radio_app_state = self.0;
+        spawn_forever(async move {
+            let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
+                return;
+            };
+            let path = folder.path().to_owned();
+            let transport = radio_app_state.read().default_transport.clone();
+            let items = read_folder_as_items(&path, &transport)
+                .await
+                .unwrap_or_default();
+
+            // File explorer state lives on its own radio channel, while focus
+            // and side-panel visibility are global. Notify both.
+            {
+                let mut app_state = radio_app_state.write_channel(Channel::FileExplorer);
+                app_state.file_explorer.open_folder(ExplorerItem::Folder {
+                    path,
+                    state: FolderState::Opened(items),
+                });
+            }
+            let mut app_state = radio_app_state.write_channel(Channel::Global);
+            app_state.side_panel = Some(EditorSidePanel::FileExplorer);
+            app_state.focus_view(EditorView::FilesExplorer);
+        });
     }
 }
