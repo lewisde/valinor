@@ -159,8 +159,11 @@ impl App for AppView {
 
         let on_global_key_up = move |e: Event<KeyboardEventData>| {
             let data = e.data();
-            let is_ctrl = matches!(data.code, Code::ControlLeft | Code::ControlRight);
-            if !is_ctrl {
+            let is_command_key = matches!(
+                data.code,
+                Code::ControlLeft | Code::ControlRight | Code::MetaLeft | Code::MetaRight
+            );
+            if !is_command_key {
                 return;
             }
             if radio_app_state.read().tab_switcher.is_none() {

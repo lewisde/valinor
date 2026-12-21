@@ -50,26 +50,26 @@ cargo install valin
 - `Alt +`: Split Panel
 - `Alt -`: Close Panel
 - `Alt ArrowsLeft/Right`: Focus the previous/next panels
-- `Ctrl W`: Close Tab
-- `Ctrl P`: Search Files
-- `Ctrl Shift P`: Toggle Commander
-- `Ctrl O`: Open File (native file dialog)
-- `Ctrl Shift O`: Open Folder (native folder dialog)
-- `Ctrl F3`: Toggle FPS overlay
-- `Ctrl \``: Toggle Terminal panel
+- `Ctrl/Cmd W`: Close Tab
+- `Ctrl/Cmd P`: Search Files
+- `Ctrl/Cmd Shift P`: Toggle Commander
+- `Ctrl/Cmd O`: Open File (native file dialog)
+- `Ctrl/Cmd Shift O`: Open Folder (native folder dialog)
+- `Ctrl/Cmd F3`: Toggle FPS overlay
+- `Ctrl/Cmd \``: Toggle Terminal panel
 - `Escape`: Close popup / focus previous view
-- `Ctrl Tab`: Cycle tab switcher (forward)
-- `Ctrl Shift Tab`: Cycle tab switcher (backward)
+- `Ctrl/Cmd Tab`: Cycle tab switcher (forward)
+- `Ctrl/Cmd Shift Tab`: Cycle tab switcher (backward)
 - `Arrows`: Navigate the files explorer when focused
 - `Enter`: Open file / toggle folder in the files explorer (when focused)
 - `Alt ArrowsUp/Down`: Scroll the editor and the cursor with increased speed
 - `Ctrl ArrowsUp/Down`: Scroll the cursor with increased speed
-- `Ctrl/Meta Z`: Undo
-- `Ctrl/Meta Y`: Redo
-- `Ctrl/Meta X`: Cut
-- `Ctrl/Meta C`: Copy
-- `Ctrl/Meta V`: Paste
-- `Ctrl/Meta S`: Save
+- `Ctrl/Cmd Z`: Undo
+- `Ctrl/Cmd Y`: Redo
+- `Ctrl/Cmd X`: Cut
+- `Ctrl/Cmd C`: Copy
+- `Ctrl/Cmd V`: Paste
+- `Ctrl/Cmd S`: Save
 
 Notes:
 - Find in file / search across files is not implemented yet.

@@ -66,10 +66,13 @@ impl Component for Commander {
                     }
                 }
                 Code::ArrowUp => {
-                    if *selected.read() > 0 && filtered_commands_len > 0 {
-                        *selected.write() -= 1;
-                    } else {
-                        selected.set(filtered_commands_len - 1);
+                    if filtered_commands_len > 0 {
+                        let current = (*selected.read()).min(filtered_commands_len - 1);
+                        selected.set(if current == 0 {
+                            filtered_commands_len - 1
+                        } else {
+                            current - 1
+                        });
                     }
                 }
                 _ => {}

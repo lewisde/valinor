@@ -226,10 +226,6 @@ impl AppState {
         self.tabs.get(tab_id).unwrap().as_ref()
     }
 
-    pub fn tab_mut(&mut self, tab_id: &TabId) -> &mut (dyn PanelTab + 'static) {
-        self.tabs.get_mut(tab_id).unwrap().as_mut()
-    }
-
     /// Find an open tab by its content id.
     fn find_tab_by_content_id(&self, content_id: &str) -> Option<TabId> {
         self.tabs

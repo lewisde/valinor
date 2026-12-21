@@ -1,5 +1,5 @@
 mod app;
-mod commands;
+pub mod commands;
 pub mod file_icons;
 mod keyboard_shortcuts;
 mod panels_tabs;

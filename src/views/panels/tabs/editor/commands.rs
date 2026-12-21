@@ -1,7 +1,9 @@
 use freya::prelude::spawn;
 use smol::{fs::OpenOptions, io::AsyncWriteExt};
 
-use crate::state::{AppStateUtils, Channel, CommandRunContext, EditorCommand, RadioAppState};
+use crate::state::{
+    AppStateUtils, Channel, CommandRunContext, EditorCommand, RadioAppState, command_matches,
+};
 use freya::code_editor::{BASE_FONT_SIZE, MAX_FONT_SIZE};
 
 use crate::views::panels::tabs::editor::utils::AppStateEditorUtils;
@@ -17,7 +19,7 @@ impl IncreaseFontSizeCommand {
 
 impl EditorCommand for IncreaseFontSizeCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(&input.to_lowercase())
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {
@@ -47,7 +49,7 @@ impl DecreaseFontSizeCommand {
 
 impl EditorCommand for DecreaseFontSizeCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(&input.to_lowercase())
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {
@@ -77,7 +79,7 @@ impl SaveFileCommand {
 
 impl EditorCommand for SaveFileCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(&input.to_lowercase())
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {

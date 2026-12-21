@@ -4,7 +4,7 @@ use crate::{
     fs::{FSReadTransportInterface, FSTransport},
     state::{
         AppSettings, AppState, Channel, EditorCommands, KeyboardShortcuts, PanelTab, PanelTabData,
-        RadioAppState, TabId, TabProps,
+        RadioAppState, TabId, TabProps, is_alt, is_cmd, is_cmd_shift,
     },
     views::panels::tabs::editor::{
         AppStateEditorUtils,
@@ -57,12 +57,16 @@ impl PanelTab for EditorTab {
                 .theme(GITHUB_DARK_EDITOR_THEME)
                 .on_pre_key_down(|e: Event<KeyboardEventData>| {
                     e.stop_propagation();
-                    let alt = e.modifiers.contains(Modifiers::ALT);
-                    let ctrl = e.modifiers == Modifiers::CONTROL;
-                    let ctrl_shift = e.modifiers == (Modifiers::CONTROL | Modifiers::SHIFT);
+                    let alt = is_alt(e.modifiers);
+                    let cmd = is_cmd(e.modifiers);
+                    let cmd_shift = is_cmd_shift(e.modifiers);
                     let is_global_shortcut = alt
-                        || matches!(e.code, Code::KeyS | Code::KeyW | Code::Backquote if ctrl)
-                        || matches!(e.code, Code::KeyP | Code::KeyO | Code::Tab if ctrl || ctrl_shift);
+                        || matches!(
+                            e.code,
+                            Code::KeyS | Code::KeyW | Code::KeyP | Code::KeyO | Code::Tab
+                            | Code::Backquote
+                                if cmd || cmd_shift
+                        );
                     if is_global_shortcut {
                         // Skip editor processing and let GlobalKeyDown fire;
                         // calling `prevent_default()` here would cancel it.
@@ -105,7 +109,10 @@ impl EditorTab {
     }
 
     pub fn file_name(&self) -> String {
-        self.path.file_name().unwrap().to_str().unwrap().to_owned()
+        self.path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| self.path.to_string_lossy().into_owned())
     }
 
     /// Open an EditorTab in the focused panel.
@@ -145,18 +152,29 @@ impl EditorTab {
         spawn_forever({
             let path = path.clone();
             async move {
-                let content = read_transport.read_to_string(&path).await;
-                if let Ok(content) = content {
-                    let mut app_state = radio.write_channel(Channel::follow_tab(tab_id));
-                    let font_size = app_state.font_size();
-
-                    let tab = app_state.tab_mut(&tab_id);
-                    let editor_tab = tab.as_text_editor_mut().unwrap();
-                    editor_tab.data.rope.insert(0, &content);
-                    editor_tab.data.parse();
-                    editor_tab.data.measure(font_size, "Jetbrains Mono");
-
-                    info!("Loaded file content for {path:?}");
+                match read_transport.read_to_string(&path).await {
+                    Ok(content) => {
+                        let mut app_state = radio.write_channel(Channel::follow_tab(tab_id));
+                        let font_size = app_state.font_size();
+                        // The tab may have been closed while loading; bail out quietly.
+                        let Some(tab) = app_state.tabs.get_mut(&tab_id) else {
+                            return;
+                        };
+                        let Some(editor_tab) = tab.as_text_editor_mut() else {
+                            return;
+                        };
+                        // Only populate an untouched buffer: if the user typed
+                        // while loading, keep their edits instead of prepending.
+                        if editor_tab.data.rope.len_bytes() == 0 {
+                            editor_tab.data.rope.insert(0, &content);
+                            editor_tab.data.parse();
+                            editor_tab.data.measure(font_size, "Jetbrains Mono");
+                            info!("Loaded file content for {path:?}");
+                        }
+                    }
+                    Err(err) => {
+                        info!("Failed to load file content for {path:?}: {err}");
+                    }
                 }
             }
         });
@@ -178,19 +196,19 @@ impl EditorTab {
             |data: &KeyboardEventData,
              commands: &mut EditorCommands,
              _radio_app_state: RadioAppState| {
-                let is_pressing_alt = data.modifiers == Modifiers::ALT;
-                let is_pressing_ctrl = data.modifiers == Modifiers::CONTROL;
+                let is_pressing_alt = is_alt(data.modifiers);
+                let is_pressing_cmd = is_cmd(data.modifiers);
                 match data.code {
-                    // Pressing `Alt ,`
+                    // Pressing `Alt .`
                     Code::Period if is_pressing_alt => {
                         commands.trigger(IncreaseFontSizeCommand::id());
                     }
-                    // Pressing `Alt .`
+                    // Pressing `Alt ,`
                     Code::Comma if is_pressing_alt => {
                         commands.trigger(DecreaseFontSizeCommand::id());
                     }
-                    // Pressing `Ctrl S`
-                    Code::KeyS if is_pressing_ctrl => {
+                    // Pressing `Ctrl/Cmd S` (Shift allowed)
+                    Code::KeyS if is_pressing_cmd => {
                         commands.trigger(SaveFileCommand::id());
                     }
                     _ => return false,

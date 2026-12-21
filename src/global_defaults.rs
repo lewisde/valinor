@@ -3,6 +3,7 @@ use freya::prelude::spawn_forever;
 use crate::{
     state::{
         Channel, CommandRunContext, EditorCommand, EditorSidePanel, EditorView, RadioAppState,
+        command_matches,
     },
     views::file_explorer::file_explorer_ui::{ExplorerItem, FolderState, read_folder_as_items},
     views::panels::tabs::editor::EditorTab,
@@ -11,9 +12,12 @@ use crate::{
 
 #[allow(non_snake_case)]
 pub mod GlobalDefaults {
-    use freya::prelude::{Code, Key, KeyboardEventData, Modifiers, NamedKey};
+    use freya::prelude::{Code, Key, KeyboardEventData, NamedKey};
 
-    use crate::state::{Channel, EditorCommands, EditorView, KeyboardShortcuts, RadioAppState};
+    use crate::state::{
+        Channel, EditorCommands, EditorView, KeyboardShortcuts, RadioAppState, is_alt, is_cmd,
+        is_cmd_shift,
+    };
 
     use super::{
         ClosePanelCommand, CloseTabCommand, CycleTabSwitcherBackCommand, CycleTabSwitcherCommand,
@@ -45,10 +49,9 @@ pub mod GlobalDefaults {
             |data: &KeyboardEventData,
              commands: &mut EditorCommands,
              mut radio_app_state: RadioAppState| {
-                let is_pressing_alt = data.modifiers == Modifiers::ALT;
-                let is_pressing_ctrl = data.modifiers == Modifiers::CONTROL;
-                let is_pressing_ctrl_shift =
-                    data.modifiers == (Modifiers::CONTROL | Modifiers::SHIFT);
+                let is_pressing_alt = is_alt(data.modifiers);
+                let is_pressing_cmd = is_cmd(data.modifiers);
+                let is_pressing_cmd_shift = is_cmd_shift(data.modifiers);
 
                 match data.code {
                     // Pressing `Escape` closes any popup view
@@ -60,20 +63,20 @@ pub mod GlobalDefaults {
                             .write_channel(Channel::Global)
                             .focus_previous_view();
                     }
-                    // Pressing `Ctrl Shift P`
-                    Code::KeyP if is_pressing_ctrl_shift => {
+                    // Pressing `Ctrl/Cmd Shift P`
+                    Code::KeyP if is_pressing_cmd_shift => {
                         commands.trigger(ToggleCommanderCommand::id());
                     }
-                    // Pressing `Ctrl P`
-                    Code::KeyP if is_pressing_ctrl => {
+                    // Pressing `Ctrl/Cmd P`
+                    Code::KeyP if is_pressing_cmd => {
                         commands.trigger(OpenFileSearchCommand::id());
                     }
-                    // Pressing `Ctrl Shift O`
-                    Code::KeyO if is_pressing_ctrl_shift => {
+                    // Pressing `Ctrl/Cmd Shift O`
+                    Code::KeyO if is_pressing_cmd_shift => {
                         commands.trigger(OpenFolderCommand::id());
                     }
-                    // Pressing `Ctrl O`
-                    Code::KeyO if is_pressing_ctrl => {
+                    // Pressing `Ctrl/Cmd O`
+                    Code::KeyO if is_pressing_cmd => {
                         commands.trigger(OpenFileCommand::id());
                     }
                     // Pressing `Alt E`
@@ -85,16 +88,16 @@ pub mod GlobalDefaults {
                             app_state.focus_view(EditorView::FilesExplorer)
                         }
                     }
-                    // Pressing `Ctrl W`
-                    Code::KeyW if is_pressing_ctrl => {
+                    // Pressing `Ctrl/Cmd W`
+                    Code::KeyW if is_pressing_cmd => {
                         commands.trigger(CloseTabCommand::id());
                     }
-                    // Pressing `Ctrl Tab`
-                    Code::Tab if is_pressing_ctrl => {
+                    // Pressing `Ctrl/Cmd Tab`
+                    Code::Tab if is_pressing_cmd => {
                         commands.trigger(CycleTabSwitcherCommand::id());
                     }
-                    // Pressing `Ctrl Shift Tab`
-                    Code::Tab if is_pressing_ctrl_shift => {
+                    // Pressing `Ctrl/Cmd Shift Tab`
+                    Code::Tab if is_pressing_cmd_shift => {
                         commands.trigger(CycleTabSwitcherBackCommand::id());
                     }
                     // Pressing `Alt +`
@@ -113,8 +116,8 @@ pub mod GlobalDefaults {
                     _ if is_pressing_alt && data.key == Key::Named(NamedKey::ArrowLeft) => {
                         commands.trigger(FocusPreviousPanelCommand::id());
                     }
-                    // Pressing `Ctrl Backtick` to toggle terminal
-                    Code::Backquote if is_pressing_ctrl => {
+                    // Pressing `Ctrl/Cmd Backtick` to toggle terminal
+                    Code::Backquote if is_pressing_cmd => {
                         let mut app_state = radio_app_state.write_channel(Channel::Global);
                         app_state.toggle_terminal();
                     }
@@ -137,7 +140,7 @@ impl SplitPanelCommand {
 
 impl EditorCommand for SplitPanelCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(input)
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {
@@ -167,7 +170,7 @@ impl ClosePanelCommand {
 
 impl EditorCommand for ClosePanelCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(input)
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {
@@ -234,7 +237,7 @@ impl OpenSettingsCommand {
 
 impl EditorCommand for OpenSettingsCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(&input.to_lowercase())
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {
@@ -263,7 +266,7 @@ impl CloseTabCommand {
 
 impl EditorCommand for CloseTabCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(&input.to_lowercase())
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {
@@ -292,7 +295,7 @@ impl FocusNextPanelCommand {
 
 impl EditorCommand for FocusNextPanelCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(&input.to_lowercase())
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {
@@ -321,7 +324,7 @@ impl OpenFileSearchCommand {
 
 impl EditorCommand for OpenFileSearchCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(&input.to_lowercase())
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {
@@ -351,7 +354,7 @@ impl FocusPreviousPanelCommand {
 
 impl EditorCommand for FocusPreviousPanelCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(&input.to_lowercase())
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {
@@ -447,7 +450,7 @@ impl OpenFileCommand {
 
 impl EditorCommand for OpenFileCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(&input.to_lowercase())
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {
@@ -484,7 +487,7 @@ impl OpenFolderCommand {
 
 impl EditorCommand for OpenFolderCommand {
     fn matches(&self, input: &str) -> bool {
-        self.text().to_lowercase().contains(&input.to_lowercase())
+        command_matches(self.text(), input)
     }
 
     fn id(&self) -> &str {

@@ -1,6 +1,22 @@
-use freya::prelude::KeyboardEventData;
+use freya::prelude::{KeyboardEventData, Modifiers};
 
 use super::{EditorCommands, RadioAppState};
+
+/// Whether either the platform command modifier (Ctrl or Meta) is held.
+/// Accepts both on every platform so Ctrl and Cmd bindings work everywhere.
+pub fn is_cmd(modifiers: Modifiers) -> bool {
+    modifiers.intersects(Modifiers::CONTROL | Modifiers::META)
+}
+
+/// Whether a command modifier and Shift are both held.
+pub fn is_cmd_shift(modifiers: Modifiers) -> bool {
+    is_cmd(modifiers) && modifiers.contains(Modifiers::SHIFT)
+}
+
+/// Whether Alt is held (allows Alt combined with other modifiers).
+pub fn is_alt(modifiers: Modifiers) -> bool {
+    modifiers.contains(Modifiers::ALT)
+}
 
 type KeyboardShortcutHandler =
     dyn Fn(&KeyboardEventData, &mut EditorCommands, RadioAppState) -> bool;
@@ -30,5 +46,25 @@ impl KeyboardShortcuts {
             }
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cmd_accepts_ctrl_and_meta() {
+        assert!(is_cmd(Modifiers::CONTROL));
+        assert!(is_cmd(Modifiers::META));
+        assert!(!is_cmd(Modifiers::SHIFT));
+        assert!(!is_cmd(Modifiers::empty()));
+    }
+
+    #[test]
+    fn cmd_shift_requires_shift() {
+        assert!(is_cmd_shift(Modifiers::CONTROL | Modifiers::SHIFT));
+        assert!(is_cmd_shift(Modifiers::META | Modifiers::SHIFT));
+        assert!(!is_cmd_shift(Modifiers::CONTROL));
     }
 }

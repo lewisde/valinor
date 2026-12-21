@@ -1,5 +1,10 @@
 use std::collections::HashMap;
 
+/// Case-insensitive substring match for command-palette filtering.
+pub fn command_matches(text: &str, input: &str) -> bool {
+    text.to_lowercase().contains(&input.to_lowercase())
+}
+
 pub struct CommandRunContext {
     /// Only for Commander.
     pub focus_previous_view: bool,
