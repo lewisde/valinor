@@ -1,7 +1,7 @@
 use freya::prelude::*;
 use freya::terminal::*;
 
-use crate::state::{RadioAppState, is_cmd, shell_escape_path};
+use crate::state::{RadioAppState, is_cmd, shell_escape_path, terminal_command};
 
 /// A terminal panel that can be shown below the editor.
 #[derive(Clone, PartialEq)]
@@ -35,7 +35,7 @@ impl Component for TerminalPanel {
             else {
                 return;
             };
-            let command = format!("cd {}\n", shell_escape_path(&project_dir));
+            let command = terminal_command(&format!("cd {}", shell_escape_path(&project_dir)));
             if let Err(err) = handle.write(command.as_bytes()) {
                 tracing::info!("Failed to set terminal directory: {err}");
             }

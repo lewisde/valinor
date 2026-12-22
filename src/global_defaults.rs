@@ -1,11 +1,10 @@
 use freya::prelude::{AccessibilityIdExt, spawn_forever};
-use freya::terminal::TerminalHandle;
 use tracing::info;
 
 use crate::{
     state::{
         Channel, CommandRunContext, EditorCommand, EditorSidePanel, EditorView, RadioAppState,
-        command_matches, shell_escape_path,
+        command_matches, shell_escape_path, terminal_command,
     },
     views::file_explorer::file_explorer_ui::{ExplorerItem, FolderState, read_folder_as_items},
     views::panels::tabs::editor::EditorTab,
@@ -25,14 +24,13 @@ pub mod GlobalDefaults {
         BuildRunCommand, ClosePanelCommand, CloseTabCommand, CycleTabSwitcherBackCommand,
         CycleTabSwitcherCommand, FocusNextPanelCommand, FocusPreviousPanelCommand, OpenFileCommand,
         OpenFileSearchCommand, OpenFolderCommand, OpenSettingsCommand, SplitPanelCommand,
-        TerminalHandle, ToggleCommanderCommand,
+        ToggleCommanderCommand,
     };
 
     pub fn init(
         keyboard_shorcuts: &mut KeyboardShortcuts,
         commands: &mut EditorCommands,
         radio_app_state: RadioAppState,
-        terminal_handle: Option<TerminalHandle>,
     ) {
         // Register Commands
         commands.register(SplitPanelCommand(radio_app_state));
@@ -44,8 +42,8 @@ pub mod GlobalDefaults {
         commands.register(FocusPreviousPanelCommand(radio_app_state));
         commands.register(OpenFileSearchCommand(radio_app_state));
         commands.register(OpenFileCommand(radio_app_state));
-        commands.register(OpenFolderCommand(radio_app_state, terminal_handle.clone()));
-        commands.register(BuildRunCommand(radio_app_state, terminal_handle));
+        commands.register(OpenFolderCommand(radio_app_state));
+        commands.register(BuildRunCommand(radio_app_state));
         commands.register(CycleTabSwitcherCommand(radio_app_state));
         commands.register(CycleTabSwitcherBackCommand(radio_app_state));
 
@@ -491,7 +489,7 @@ impl EditorCommand for OpenFileCommand {
 
 /// Open a folder using the native folder dialog.
 #[derive(Clone)]
-pub struct OpenFolderCommand(pub RadioAppState, pub Option<TerminalHandle>);
+pub struct OpenFolderCommand(pub RadioAppState);
 
 impl OpenFolderCommand {
     pub fn id() -> &'static str {
@@ -514,7 +512,6 @@ impl EditorCommand for OpenFolderCommand {
 
     fn run(&self, _ctx: &mut CommandRunContext) {
         let mut radio_app_state = self.0;
-        let terminal_handle = self.1.clone();
         spawn_forever(async move {
             let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
                 return;
@@ -526,9 +523,10 @@ impl EditorCommand for OpenFolderCommand {
                 .unwrap_or_default();
 
             // Move the terminal to the opened project so manual commands and
-            // build/run start in the right place.
-            if let Some(handle) = &terminal_handle {
-                let command = format!("cd {}\n", shell_escape_path(&path));
+            // build/run start in the right place. The handle is read from the
+            // app state so there is a single source of truth.
+            if let Some(handle) = radio_app_state.read().terminal_handle.clone() {
+                let command = terminal_command(&format!("cd {}", shell_escape_path(&path)));
                 if let Err(err) = handle.write(command.as_bytes()) {
                     info!("Failed to send cd command to the terminal: {err}");
                 }
@@ -552,7 +550,7 @@ impl EditorCommand for OpenFolderCommand {
 
 /// Build and run the current project by sending `cargo run` to the terminal panel.
 #[derive(Clone)]
-pub struct BuildRunCommand(pub RadioAppState, pub Option<TerminalHandle>);
+pub struct BuildRunCommand(pub RadioAppState);
 
 impl BuildRunCommand {
     pub fn id() -> &'static str {
@@ -588,10 +586,14 @@ impl EditorCommand for BuildRunCommand {
 
         focus_id.request_focus();
 
-        if let Some(handle) = &self.1 {
+        // The handle is read from the app state so there is a single source
+        // of truth (the same one the file explorer uses).
+        if let Some(handle) = radio_app_state.read().terminal_handle.clone() {
             let command = match project_dir {
-                Some(path) => format!("cd {} && cargo run\n", shell_escape_path(&path)),
-                None => "cargo run\n".to_owned(),
+                Some(path) => {
+                    terminal_command(&format!("cd {} && cargo run", shell_escape_path(&path)))
+                }
+                None => terminal_command("cargo run"),
             };
             if let Err(err) = handle.write(command.as_bytes()) {
                 info!("Failed to send build/run command to the terminal: {err}");

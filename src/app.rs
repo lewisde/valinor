@@ -93,11 +93,16 @@ impl App for AppView {
                         )
                     } else if path.is_dir() {
                         let mut app_state = radio_app_state.write_channel(AppChannel::FileExplorer);
-                        let folder_path = app_state
-                            .default_transport
-                            .canonicalize(&path)
-                            .await
-                            .unwrap();
+                        // A bogus directory on the command line shouldn't crash
+                        // the app at startup: log the error and skip it.
+                        let folder_path =
+                            match app_state.default_transport.canonicalize(&path).await {
+                                Ok(folder_path) => folder_path,
+                                Err(err) => {
+                                    info!("Failed to open folder {path:?}: {err}");
+                                    continue;
+                                }
+                            };
 
                         let items =
                             read_folder_as_items(&folder_path, &app_state.default_transport).await;
@@ -154,7 +159,6 @@ impl App for AppView {
                 &mut keyboard_shorcuts.write(),
                 &mut editor_commands.write(),
                 radio_app_state,
-                terminal_handle.read().clone(),
             );
             EditorTab::init(
                 &mut keyboard_shorcuts.write(),

@@ -27,6 +27,12 @@ pub fn settings_path() -> Option<PathBuf> {
 pub fn load_settings() -> Option<AppSettings> {
     let settings_path = settings_path()?;
 
+    // Make sure the parent directory exists, otherwise the write below (and
+    // the settings watcher) would fail permanently.
+    if let Some(parent) = settings_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+
     // Create if it doesn't exist
     if std::fs::metadata(&settings_path).is_err() {
         let default_settings_content = toml::to_string(&AppSettings::default()).unwrap();
@@ -39,6 +45,24 @@ pub fn load_settings() -> Option<AppSettings> {
     let settings: AppSettings = toml::from_str(&settings_content).ok()?;
 
     Some(settings)
+}
+
+/// Persist the settings to the settings file, logging instead of panicking
+/// on failure.
+pub fn save_settings(settings: &AppSettings) {
+    let Some(settings_path) = settings_path() else {
+        info!("Failed to resolve the settings file path, so the settings weren't saved.");
+        return;
+    };
+
+    match toml::to_string(settings) {
+        Ok(content) => {
+            if let Err(err) = write(&settings_path, content) {
+                info!("Failed to write the settings file: {err}");
+            }
+        }
+        Err(err) => info!("Failed to serialize the settings: {err}"),
+    }
 }
 
 pub async fn watch_settings(mut radio_app_state: RadioAppState) -> Option<()> {

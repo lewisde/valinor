@@ -10,15 +10,28 @@ pub mod Settings {
     };
 
     pub fn open_with(radio_app_state: RadioAppState, app_state: &mut AppState) {
-        let settings_path = settings_path().unwrap();
+        // If the home directory can't be resolved there is no settings file
+        // to open; log instead of panicking.
+        let Some(settings_path) = settings_path() else {
+            tracing::info!(
+                "Failed to resolve the settings file path, so the Settings tab wasn't opened."
+            );
+            return;
+        };
+
+        let content = match toml::to_string(&app_state.settings) {
+            Ok(content) => content,
+            Err(err) => {
+                tracing::info!("Failed to serialize the settings: {err}");
+                return;
+            }
+        };
 
         EditorTab::open_with(
             radio_app_state,
             app_state,
             settings_path,
-            Box::new(MemoryTransport(
-                toml::to_string(&app_state.settings).unwrap(),
-            )),
+            Box::new(MemoryTransport(content)),
         );
     }
 

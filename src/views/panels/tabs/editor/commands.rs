@@ -5,6 +5,7 @@ use crate::state::{
     AppStateUtils, Channel, CommandRunContext, EditorCommand, RadioAppState, command_matches,
 };
 use freya::code_editor::{BASE_FONT_SIZE, MAX_FONT_SIZE};
+use tracing::info;
 
 use crate::views::panels::tabs::editor::utils::AppStateEditorUtils;
 
@@ -103,13 +104,31 @@ impl EditorCommand for SaveFileCommand {
                     let new_file_size = bytes.len() as u64;
                     let mut options = OpenOptions::new();
                     options.write(true).create(true);
-                    let mut writer = transport.open(&file_path, &mut options).await.unwrap();
-                    writer.write_all(&bytes).await.unwrap();
-                    writer.set_len(new_file_size).await.unwrap();
-                    writer.sync_all().await.unwrap();
+
+                    // Report I/O failures (read-only file, deleted file, full
+                    // disk, …) instead of panicking: release builds use
+                    // `panic = "abort"`.
+                    let write_result = async {
+                        let mut writer = transport.open(&file_path, &mut options).await?;
+                        writer.write_all(&bytes).await?;
+                        writer.set_len(new_file_size).await?;
+                        writer.sync_all().await?;
+                        Ok::<(), smol::io::Error>(())
+                    }
+                    .await;
+
+                    if let Err(err) = write_result {
+                        info!("Failed to save {file_path:?}: {err}");
+                        return;
+                    }
+
                     let mut app_state = radio.write_channel(Channel::follow_tab(active_tab));
-                    let editor_tab = app_state.editor_tab_mut(active_tab);
-                    editor_tab.data.mark_as_saved();
+                    // The tab may have been closed while the file was written.
+                    if let Some(tab) = app_state.tabs.get_mut(&active_tab)
+                        && let Some(editor_tab) = tab.as_text_editor_mut()
+                    {
+                        editor_tab.data.mark_as_saved();
+                    }
                 });
             }
         }

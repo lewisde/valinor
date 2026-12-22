@@ -106,10 +106,25 @@ pub async fn read_folder_as_items(
     let mut folder_items = Vec::default();
     let mut files_items = Vec::default();
 
-    while let Some(Ok(entry)) = paths.next().await {
-        let file_type = entry.file_type().await?;
-        let is_file = file_type.is_file();
+    while let Some(entry) = paths.next().await {
+        // Skip unreadable entries instead of dropping the whole listing.
+        let Ok(entry) = entry else {
+            tracing::info!("Failed to read a directory entry in {dir:?}, skipping it.");
+            continue;
+        };
         let path = entry.path();
+
+        // Stat through symlinks so a symlink-to-file isn't classified as a
+        // folder (and vice versa).
+        let is_file = match smol::fs::metadata(&path).await {
+            Ok(metadata) => metadata.is_file(),
+            // Broken symlink or vanished entry: treat it as a file so it
+            // still shows up; opening it will log an error.
+            Err(err) => {
+                tracing::info!("Failed to stat {path:?}: {err}");
+                true
+            }
+        };
 
         if is_file {
             files_items.push(ExplorerItem::File { path })
@@ -124,6 +139,20 @@ pub async fn read_folder_as_items(
     folder_items.extend(files_items);
 
     Ok(folder_items)
+}
+
+/// Count the flattened items of a folder tree, used to clamp the focused
+/// item index after the list changes size.
+fn count_flat_items(item: &ExplorerItem) -> usize {
+    let mut count = 1;
+    if let ExplorerItem::Folder {
+        state: FolderState::Opened(items),
+        ..
+    } = item
+    {
+        count += items.iter().map(count_flat_items).sum::<usize>();
+    }
+    count
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -165,7 +194,7 @@ impl Component for FileExplorer {
         let focused_item = items.get(focused_item_index()).cloned();
 
         let channel = use_hook(move || {
-            let (tx, mut rx) = futures_channel::mpsc::unbounded();
+            let (tx, mut rx) = futures_channel::mpsc::unbounded::<(TreeTask, usize)>();
             spawn(async move {
                 while let Some((task, item_index)) = rx.next().await {
                     // Focus the FilesExplorer view if it wasn't focused already
@@ -184,13 +213,17 @@ impl Component for FileExplorer {
                             if let Ok(items) = read_folder_as_items(&folder_path, &transport).await
                             {
                                 let mut app_state = radio_app_state.write();
-                                let folder = app_state
+                                // The root may have been removed in the meantime
+                                // (e.g. right-click remove), so don't assume it exists.
+                                if let Some(folder) = app_state
                                     .file_explorer
                                     .folders
                                     .iter_mut()
                                     .find(|folder| folder.path() == &root_path)
-                                    .unwrap();
-                                folder.set_folder_state(&folder_path, FolderState::Opened(items));
+                                {
+                                    folder
+                                        .set_folder_state(&folder_path, FolderState::Opened(items));
+                                }
                             }
                         }
                         TreeTask::CloseFolder {
@@ -198,13 +231,15 @@ impl Component for FileExplorer {
                             root_path,
                         } => {
                             let mut app_state = radio_app_state.write();
-                            let folder = app_state
+                            // Same as above: the root may be gone already.
+                            if let Some(folder) = app_state
                                 .file_explorer
                                 .folders
                                 .iter_mut()
                                 .find(|folder| folder.path() == &root_path)
-                                .unwrap();
-                            folder.set_folder_state(&folder_path, FolderState::Closed);
+                            {
+                                folder.set_folder_state(&folder_path, FolderState::Closed);
+                            }
                         }
                         TreeTask::OpenFile { file_path, .. } => {
                             let transport = radio_app_state.read().default_transport.clone();
@@ -221,7 +256,16 @@ impl Component for FileExplorer {
                             app_state.file_explorer.remove_folder(&root_path);
                         }
                     }
-                    focused_item_index.set(item_index);
+                    // Clamp to the current item count: a removal may have
+                    // shrunk the list, leaving `item_index` stale.
+                    let item_count: usize = radio_app_state
+                        .read()
+                        .file_explorer
+                        .folders
+                        .iter()
+                        .map(count_flat_items)
+                        .sum();
+                    focused_item_index.set(item_index.min(item_count.saturating_sub(1)));
                 }
             });
             tx
@@ -240,7 +284,10 @@ impl Component for FileExplorer {
 
                     // Terminal follows the opened project folder.
                     if let Some(handle) = radio_app_state.read().terminal_handle.clone() {
-                        let command = format!("cd {}\n", crate::state::shell_escape_path(&path));
+                        let command = crate::state::terminal_command(&format!(
+                            "cd {}",
+                            crate::state::shell_escape_path(&path)
+                        ));
                         if let Err(err) = handle.write(command.as_bytes()) {
                             tracing::info!("Failed to send cd command to the terminal: {err}");
                         }
@@ -340,14 +387,14 @@ fn file_explorer_item_builder(
 ) -> Element {
     let item: &FlatItem = &items[index];
 
+    // Fall back to the full path (lossily) for entries without a file name or
+    // with non-UTF-8 file names, which are valid on Linux.
     let name = item
         .path
         .file_name()
-        .unwrap()
-        .to_owned()
-        .to_str()
-        .unwrap()
-        .to_string();
+        .map(|name| name.to_string_lossy())
+        .unwrap_or_else(|| item.path.to_string_lossy())
+        .into_owned();
     let is_focused = *focused_item.read() == index;
 
     let item = item.clone();
@@ -393,6 +440,10 @@ fn file_explorer_item_builder(
         let root_path = task_root_path.clone();
         move |e: Event<PointerEventData>| {
             if e.button() == Some(MouseButton::Right) {
+                // Stop the event so the subsequent press doesn't also
+                // open/close the folder that is about to be removed.
+                e.stop_propagation();
+                e.prevent_default();
                 let _ = channel.unbounded_send((
                     TreeTask::RemoveFolder {
                         root_path: root_path.clone(),

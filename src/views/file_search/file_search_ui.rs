@@ -225,7 +225,9 @@ fn discover_files(folders: &[PathBuf]) -> Vec<FoundFile> {
             .map(|s| s.to_string())
             .unwrap_or_else(|| folder.display().to_string());
 
-        let walker = WalkBuilder::new(folder).hidden(false).build();
+        // Skip hidden files and dirs (e.g. `.git/`) and respect `.gitignore`,
+        // which is the `ignore` crate's default behavior.
+        let walker = WalkBuilder::new(folder).build();
         for entry in walker.flatten() {
             if !entry.file_type().is_some_and(|t| t.is_file()) {
                 continue;

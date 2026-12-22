@@ -28,6 +28,17 @@ impl AppStateUtils for RadioAppState {
     }
 }
 
+/// Request focus for a UI node.
+///
+/// Under `cfg(test)` this is a no-op: Freya's focus machinery requires a
+/// running renderer context and panics outside of it (as in unit tests).
+fn request_node_focus(id: &AccessibilityId) {
+    #[cfg(not(test))]
+    id.request_focus();
+    #[cfg(test)]
+    let _ = id;
+}
+
 #[derive(PartialEq, Eq, Debug, Clone, Copy, Hash, PartialOrd, Ord)]
 pub enum Channel {
     /// Affects global components
@@ -175,7 +186,10 @@ impl AppState {
 
     pub fn set_fontsize(&mut self, font_size: f32) {
         self.settings.editor.font_size = font_size;
-        self.apply_settings()
+        self.apply_settings();
+        // Persist so the change survives restarts and watcher-triggered
+        // reloads instead of being silently reverted.
+        crate::settings::save_settings(&self.settings);
     }
 
     pub fn apply_settings(&mut self) {
@@ -372,7 +386,7 @@ impl AppState {
         }
         if let Some(tab_id) = tab_id {
             let tab = self.tab(&tab_id);
-            tab.get_data().focus_id.request_focus();
+            request_node_focus(&tab.get_data().focus_id);
             if self.tab_switcher.is_none() {
                 self.tab_history.retain(|t| *t != tab_id);
                 self.tab_history.insert(0, tab_id);
@@ -669,4 +683,208 @@ fn remove_panel_from_tree(node: &mut DockNode<TabId, PanelId>, target: PanelId) 
     }
 
     removed
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    };
+
+    use freya::prelude::*;
+
+    use crate::{
+        fs::FSLocal,
+        state::{PanelTabData, TabProps},
+    };
+
+    use super::*;
+
+    static TEST_NODE_IDS: AtomicU64 = AtomicU64::new(1);
+
+    /// `AccessibilityId::new_unique()` needs a renderer context, so hand out
+    /// plain ids in tests (0 is reserved for the accessibility root).
+    fn next_node_id() -> AccessibilityId {
+        AccessibilityId(TEST_NODE_IDS.fetch_add(1, Ordering::Relaxed))
+    }
+
+    /// A minimal tab for testing panel/tab bookkeeping without a renderer.
+    struct DummyTab {
+        id: TabId,
+        title: String,
+        focus_id: AccessibilityId,
+    }
+
+    impl PanelTab for DummyTab {
+        fn get_data(&self) -> PanelTabData {
+            PanelTabData {
+                edited: false,
+                title: self.title.clone(),
+                content_id: self.title.clone(),
+                id: self.id,
+                focus_id: self.focus_id,
+                icon: None,
+            }
+        }
+
+        fn render(&self) -> fn(&TabProps) -> Element {
+            |_| rect().into_element()
+        }
+
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+
+        fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+            self
+        }
+    }
+
+    fn dummy_tab(title: &str) -> DummyTab {
+        DummyTab {
+            id: TabId::new(),
+            title: title.to_owned(),
+            focus_id: next_node_id(),
+        }
+    }
+
+    /// Build an `AppState` without touching the filesystem or Freya's
+    /// renderer context (both of which `AppState::new` requires).
+    fn test_app_state() -> AppState {
+        let (task_sender, _task_receiver) = futures_channel::mpsc::unbounded();
+        let panel_id = PanelId::new();
+        AppState {
+            previous_focused_view: None,
+            focused_view: EditorView::default(),
+            focused_panel: Some(panel_id),
+            panel_tree: Some(DockNode::Panel(DockPanel::new(panel_id, vec![]))),
+            tabs: HashMap::new(),
+            tab_history: Vec::new(),
+            tab_switcher: None,
+            settings: AppSettings::default(),
+            side_panel: Some(EditorSidePanel::default()),
+            default_transport: Arc::new(Box::new(FSLocal)),
+            file_explorer: FileExplorerState {
+                folders: Vec::new(),
+                focus_id: next_node_id(),
+            },
+            file_icons: FileIcons::new(),
+            terminal_visible: false,
+            terminal_handle: None,
+            terminal_focus_id: next_node_id(),
+            task_sender,
+        }
+    }
+
+    #[test]
+    fn split_panel_adds_a_panel_and_focuses_it() {
+        let mut app_state = test_app_state();
+        let panel_id = app_state.focused_panel.unwrap();
+
+        let new_panel_id = app_state.split_panel_side(panel_id, Side::Right);
+
+        assert_eq!(app_state.panels_in_order().len(), 2);
+        assert_eq!(app_state.focused_panel, Some(new_panel_id));
+    }
+
+    #[test]
+    fn close_panel_refocuses_a_neighbor_and_keeps_the_last_panel() {
+        let mut app_state = test_app_state();
+        let first = app_state.focused_panel.unwrap();
+        let second = app_state.split_panel_side(first, Side::Right);
+
+        // Closing the focused panel focuses the remaining one.
+        app_state.close_panel(second);
+        assert_eq!(app_state.panels_in_order().len(), 1);
+        assert_eq!(app_state.focused_panel, Some(first));
+
+        // The last panel can't be closed.
+        app_state.close_panel(first);
+        assert_eq!(app_state.panels_in_order().len(), 1);
+    }
+
+    #[test]
+    fn close_panel_removes_its_tabs() {
+        let mut app_state = test_app_state();
+        let first = app_state.focused_panel.unwrap();
+        let second = app_state.split_panel_side(first, Side::Right);
+
+        let tab_a = dummy_tab("a.txt");
+        let tab_b = dummy_tab("b.txt");
+        let (tab_a_id, tab_b_id) = (tab_a.id, tab_b.id);
+        app_state.push_tab(tab_a, Some(second));
+        app_state.push_tab(tab_b, Some(second));
+
+        app_state.close_panel(second);
+
+        assert!(!app_state.tabs.contains_key(&tab_a_id));
+        assert!(!app_state.tabs.contains_key(&tab_b_id));
+        assert_eq!(app_state.panels_in_order().len(), 1);
+        assert_eq!(app_state.focused_panel, Some(first));
+    }
+
+    #[test]
+    fn move_tab_moves_the_tab_and_collapses_the_empty_source() {
+        let mut app_state = test_app_state();
+        let first = app_state.focused_panel.unwrap();
+        let second = app_state.split_panel_side(first, Side::Right);
+
+        let tab = dummy_tab("a.txt");
+        let tab_id = tab.id;
+        app_state.push_tab(tab, Some(first));
+
+        assert!(app_state.move_tab(tab_id, DropTarget::Center(second)));
+
+        // The tab now lives in the second panel...
+        assert_eq!(
+            app_state
+                .panel_tree
+                .as_ref()
+                .and_then(|tree| tree.find_tab(&tab_id))
+                .map(|(panel_id, _)| panel_id),
+            Some(second)
+        );
+        // ...and the now-empty source panel was collapsed.
+        assert_eq!(app_state.panels_in_order(), vec![second]);
+        assert_eq!(app_state.focused_panel, Some(second));
+    }
+
+    #[test]
+    fn cycle_tab_switcher_advances_and_commits() {
+        let mut app_state = test_app_state();
+        let panel_id = app_state.focused_panel.unwrap();
+
+        let tab_a = dummy_tab("a.txt");
+        let tab_b = dummy_tab("b.txt");
+        let (tab_a_id, tab_b_id) = (tab_a.id, tab_b.id);
+        app_state.push_tab(tab_a, Some(panel_id));
+        app_state.push_tab(tab_b, Some(panel_id));
+
+        // History: most recently focused tab first.
+        assert_eq!(app_state.tab_history, vec![tab_b_id, tab_a_id]);
+
+        // The first cycle opens the switcher on the last history entry.
+        app_state.cycle_tab_switcher(false);
+        let switcher = app_state.tab_switcher.as_ref().unwrap();
+        assert_eq!(switcher.order, vec![tab_b_id, tab_a_id]);
+        assert_eq!(switcher.selected, 1);
+
+        // Cycling forward wraps around to the first entry.
+        app_state.cycle_tab_switcher(false);
+        assert_eq!(app_state.tab_switcher.as_ref().unwrap().selected, 0);
+
+        // Committing focuses the selected tab and closes the switcher.
+        app_state.commit_tab_switcher();
+        assert!(app_state.tab_switcher.is_none());
+        assert_eq!(app_state.focused_panel, Some(panel_id));
+        assert_eq!(
+            app_state
+                .panel_tree
+                .as_ref()
+                .and_then(|tree| tree.panel(&panel_id))
+                .and_then(|panel| panel.active_tab_id),
+            Some(tab_b_id)
+        );
+    }
 }
