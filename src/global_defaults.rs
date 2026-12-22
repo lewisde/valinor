@@ -1,4 +1,4 @@
-use freya::prelude::spawn_forever;
+use freya::prelude::{AccessibilityIdExt, spawn_forever};
 use freya::terminal::TerminalHandle;
 use tracing::info;
 
@@ -14,7 +14,7 @@ use crate::{
 
 #[allow(non_snake_case)]
 pub mod GlobalDefaults {
-    use freya::prelude::{Code, Key, KeyboardEventData, NamedKey};
+    use freya::prelude::{AccessibilityIdExt, Code, Key, KeyboardEventData, NamedKey};
 
     use crate::state::{
         Channel, EditorCommands, EditorView, KeyboardShortcuts, RadioAppState, is_alt, is_cmd,
@@ -124,7 +124,12 @@ pub mod GlobalDefaults {
                     // Pressing `Ctrl/Cmd Backtick` to toggle terminal
                     Code::Backquote if is_pressing_cmd => {
                         let mut app_state = radio_app_state.write_channel(Channel::Global);
-                        app_state.toggle_terminal();
+                        let visible = app_state.toggle_terminal();
+                        let focus_id = app_state.terminal_focus_id;
+                        drop(app_state);
+                        if visible {
+                            focus_id.request_focus();
+                        }
                     }
                     // Pressing `Ctrl/Cmd B` to build/run in the terminal
                     Code::KeyB if is_pressing_cmd => {
@@ -572,6 +577,7 @@ impl EditorCommand for BuildRunCommand {
         let mut radio_app_state = self.0;
         let mut app_state = radio_app_state.write_channel(Channel::Global);
         app_state.terminal_visible = true;
+        let focus_id = app_state.terminal_focus_id;
 
         let project_dir = app_state
             .file_explorer
@@ -579,6 +585,8 @@ impl EditorCommand for BuildRunCommand {
             .last()
             .map(|folder| folder.path().to_path_buf());
         drop(app_state);
+
+        focus_id.request_focus();
 
         if let Some(handle) = &self.1 {
             let command = match project_dir {

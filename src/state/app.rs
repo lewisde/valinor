@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use freya::prelude::*;
 use freya::radio::{Radio, RadioChannel};
+use freya::terminal::TerminalHandle;
 use futures_channel::mpsc::UnboundedSender;
 use tracing::info;
 
@@ -103,6 +104,8 @@ pub struct AppState {
     pub file_icons: FileIcons,
 
     pub terminal_visible: bool,
+    pub terminal_handle: Option<TerminalHandle>,
+    pub terminal_focus_id: AccessibilityId,
 
     pub task_sender: UnboundedSender<AppTask>,
 }
@@ -146,6 +149,8 @@ impl AppState {
             file_explorer: FileExplorerState::new(),
             file_icons: FileIcons::new(),
             terminal_visible: false,
+            terminal_handle: None,
+            terminal_focus_id: AccessibilityId::new_unique(),
             task_sender,
         }
     }
@@ -158,8 +163,9 @@ impl AppState {
         };
     }
 
-    pub fn toggle_terminal(&mut self) {
+    pub fn toggle_terminal(&mut self) -> bool {
         self.terminal_visible = !self.terminal_visible;
+        self.terminal_visible
     }
 
     pub fn set_settings(&mut self, settings: AppSettings) {

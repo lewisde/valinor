@@ -13,7 +13,12 @@ pub struct TerminalPanel {
 
 impl Component for TerminalPanel {
     fn render(&self) -> impl IntoElement {
-        let a11y_id = use_a11y();
+        let a11y_id = self.radio_app_state.read().terminal_focus_id;
+
+        // Focus the terminal when it becomes visible/mounted.
+        use_hook(move || {
+            a11y_id.request_focus();
+        });
 
         let handle_for_cwd = self.handle.clone();
         let radio_app_state = self.radio_app_state;

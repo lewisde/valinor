@@ -140,6 +140,9 @@ enum TreeTask {
         file_path: PathBuf,
         root_path: PathBuf,
     },
+    RemoveFolder {
+        root_path: PathBuf,
+    },
 }
 
 #[derive(Clone, PartialEq)]
@@ -213,6 +216,10 @@ impl Component for FileExplorer {
                                 transport.as_read(),
                             );
                         }
+                        TreeTask::RemoveFolder { root_path } => {
+                            let mut app_state = radio_app_state.write();
+                            app_state.file_explorer.remove_folder(&root_path);
+                        }
                     }
                     focused_item_index.set(item_index);
                 }
@@ -226,19 +233,24 @@ impl Component for FileExplorer {
 
                 if let Some(folder) = folder {
                     let transport = radio_app_state.read().default_transport.clone();
-
                     let path = folder.path().to_owned();
                     let items = read_folder_as_items(&path, &transport)
                         .await
                         .unwrap_or_default();
 
-                    let mut app_state = radio_app_state.write();
+                    // Terminal follows the opened project folder.
+                    if let Some(handle) = radio_app_state.read().terminal_handle.clone() {
+                        let command = format!("cd {}\n", crate::state::shell_escape_path(&path));
+                        if let Err(err) = handle.write(command.as_bytes()) {
+                            tracing::info!("Failed to send cd command to the terminal: {err}");
+                        }
+                    }
 
+                    let mut app_state = radio_app_state.write();
                     app_state.file_explorer.open_folder(ExplorerItem::Folder {
                         path,
                         state: FolderState::Opened(items),
                     });
-
                     app_state.focus_view(EditorView::FilesExplorer);
                 }
             });
@@ -350,28 +362,56 @@ fn file_explorer_item_builder(
         }
     };
 
-    let on_press = move |_| {
-        let task = match (item.is_file, item.is_opened) {
-            (true, _) => TreeTask::OpenFile {
-                file_path: item.path.clone(),
-                root_path: item.root_path.clone(),
-            },
-            (false, true) => TreeTask::CloseFolder {
-                folder_path: item.path.clone(),
-                root_path: item.root_path.clone(),
-            },
-            (false, false) => TreeTask::OpenFolder {
-                folder_path: item.path.clone(),
-                root_path: item.root_path.clone(),
-            },
-        };
-        let _ = channel.unbounded_send((task, index));
+    let task_path = item.path.clone();
+    let task_root_path = item.root_path.clone();
+    let on_press = {
+        let channel = channel.clone();
+        let task_path = task_path.clone();
+        let task_root_path = task_root_path.clone();
+        move |_| {
+            let task = match (item.is_file, item.is_opened) {
+                (true, _) => TreeTask::OpenFile {
+                    file_path: task_path.clone(),
+                    root_path: task_root_path.clone(),
+                },
+                (false, true) => TreeTask::CloseFolder {
+                    folder_path: task_path.clone(),
+                    root_path: task_root_path.clone(),
+                },
+                (false, false) => TreeTask::OpenFolder {
+                    folder_path: task_path.clone(),
+                    root_path: task_root_path.clone(),
+                },
+            };
+            let _ = channel.unbounded_send((task, index));
+        }
+    };
+
+    let is_root_folder = !item.is_file && item.depth == 0;
+    let on_secondary_down = {
+        let channel = channel.clone();
+        let root_path = task_root_path.clone();
+        move |e: Event<PointerEventData>| {
+            if e.button() == Some(MouseButton::Right) {
+                let _ = channel.unbounded_send((
+                    TreeTask::RemoveFolder {
+                        root_path: root_path.clone(),
+                    },
+                    index,
+                ));
+            }
+        }
     };
 
     let explorer_item = FileExplorerItem {
         depth: item.depth,
         radio_app_state: *radio_app_state,
         on_press: on_press.into(),
+        on_secondary_down: if is_root_folder {
+            Some(EventHandler::from(on_secondary_down))
+        } else {
+            None
+        },
         is_focused,
         children: rect()
             .horizontal()
@@ -415,6 +455,7 @@ fn file_explorer_item_builder(
 pub struct FileExplorerItem {
     pub children: Element,
     pub on_press: EventHandler<()>,
+    pub on_secondary_down: Option<EventHandler<Event<PointerEventData>>>,
     pub depth: usize,
     pub is_focused: bool,
     pub radio_app_state: RadioAppState,
@@ -431,6 +472,13 @@ impl Component for FileExplorerItem {
         let on_press_handler = self.on_press.clone();
         let on_press = move |_: Event<PressEventData>| {
             on_press_handler.call(());
+        };
+
+        let on_secondary_down = self.on_secondary_down.clone();
+        let on_pointer_down = move |e: Event<PointerEventData>| {
+            if let Some(handler) = &on_secondary_down {
+                handler.call(e);
+            }
         };
 
         let background = match *status.read() {
@@ -457,6 +505,7 @@ impl Component for FileExplorerItem {
             .on_pointer_enter(on_pointerenter)
             .on_pointer_leave(on_pointer_leave)
             .on_press(on_press)
+            .on_pointer_down(on_pointer_down)
             .background(background)
             .border(border)
             .width(Size::fill())

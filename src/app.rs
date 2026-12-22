@@ -122,11 +122,28 @@ impl App for AppView {
         });
 
         // Keep terminal session alive for the lifetime of the app.
+        // Use the user's shell as a login shell so PATH/toolchains match a normal terminal.
+        // Start in HOME (not Valin's process cwd) so rustup doesn't pick up a
+        // rust-toolchain.toml from the directory Valin was launched from.
+        // Also clear RUSTUP_TOOLCHAIN: when Valin is launched via `cargo run`,
+        // rustup injects it into the process environment, which would pin every
+        // cargo/rustc command in the embedded terminal to Valin's toolchain.
         let terminal_handle = use_state(|| {
-            let mut cmd = CommandBuilder::new("bash");
+            let shell = std::env::var("SHELL").unwrap_or_else(|_| "bash".to_owned());
+            let mut cmd = CommandBuilder::new(shell);
+            cmd.arg("-l");
+            if let Ok(home) = std::env::var("HOME") {
+                cmd.cwd(home);
+            }
+            cmd.env_remove("RUSTUP_TOOLCHAIN");
             cmd.env("TERM", "xterm-256color");
             cmd.env("COLORTERM", "truecolor");
             TerminalHandle::new(TerminalId::new(), cmd, None).ok()
+        });
+
+        // Expose the terminal handle in app state so UI actions can target it.
+        use_hook(|| {
+            radio_app_state.write().terminal_handle = terminal_handle.read().clone();
         });
 
         let mut editor_commands = use_hook(|| State::create(EditorCommands::default()));

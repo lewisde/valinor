@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use freya::prelude::*;
 
 use super::file_explorer_ui::ExplorerItem;
@@ -20,6 +22,19 @@ impl FileExplorerState {
     }
 
     pub fn open_folder(&mut self, item: ExplorerItem) {
-        self.folders.push(item)
+        let path = item.path().clone();
+        if let Some(existing) = self
+            .folders
+            .iter_mut()
+            .find(|folder| folder.path() == &path)
+        {
+            *existing = item;
+        } else {
+            self.folders.push(item);
+        }
+    }
+
+    pub fn remove_folder(&mut self, path: &PathBuf) {
+        self.folders.retain(|folder| folder.path() != path);
     }
 }
