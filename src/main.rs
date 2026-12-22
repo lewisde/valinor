@@ -68,7 +68,7 @@ fn main() {
     let subscriber = FmtSubscriber::builder()
         .with_env_filter(
             EnvFilter::builder()
-                .with_default_directive("valin=debug".parse().unwrap())
+                .with_default_directive("Valinor=debug".parse().unwrap())
                 .from_env()
                 .unwrap()
                 .add_directive("freya::radio=debug".parse().unwrap()),
@@ -79,7 +79,7 @@ fn main() {
 
     let args = Args::parse();
 
-    info!("Starting valin. \n{args:#?}");
+    info!("Starting Valinor. \n{args:#?}");
 
     launch(
         LaunchConfig::default()
@@ -92,7 +92,7 @@ fn main() {
             .with_window(
                 WindowConfig::new_app(AppView(args.clone()))
                     .with_size(1100.0, 800.0)
-                    .with_title("Valin"),
+                    .with_title("Valinor"),
             ),
     );
 }

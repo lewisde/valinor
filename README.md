@@ -1,10 +1,10 @@
 [![Discord Server](https://img.shields.io/discord/1015005816094478347.svg?logo=discord&style=flat-square)](https://discord.gg/SNcFbYmzbq)
 
-# Valin ⚒️
+# Valinor ⚒️
 
-**Valin** ⚒️ is a **Work-In-Progress** cross-platform code editor, made with [Freya 🦀](https://github.com/marc2332/freya) and Rust.
+**Valinor** ⚒️ is a **Work-In-Progress** cross-platform code editor, made with [Freya 🦀](https://github.com/marc2332/freya) and Rust.
 
-> **Valin** name is derived from [Dvalinn](https://en.wikipedia.org/wiki/Dvalinn) and it was previously known as `freya-editor`.
+> **Valinor** name is derived from [DValinorn](https://en.wikipedia.org/wiki/DValinorn) and it was previously known as `freya-editor`.
 
 ## Notes
 - It currently uses Jetbrains Mono for the text editor, you must have it installed.

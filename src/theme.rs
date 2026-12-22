@@ -1,4 +1,4 @@
-/// GitHub Dark Default color theme for Valin.
+/// GitHub Dark Default color theme for Valinor.
 use freya::code_editor::{EditorTheme, SyntaxTheme};
 use freya::prelude::*;
 

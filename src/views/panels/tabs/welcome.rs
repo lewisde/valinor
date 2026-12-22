@@ -53,9 +53,9 @@ pub fn render(_: &TabProps) -> Element {
         .child(
             MarkdownViewer::new(
                 "
-**Valin** ⚒️ is a **Work-In-Progress** cross-platform code editor, made with Freya 🦀 and Rust.
+**Valinor** ⚒️ is a **Work-In-Progress** cross-platform code editor, made with Freya 🦀 and Rust.
 
-> **Valin** name is derived from Dvalinn and it was previously known as `freya-editor`.
+> **Valinor** is derived and based on valin which was previously known as `freya-editor`.
 
 ",
             )
