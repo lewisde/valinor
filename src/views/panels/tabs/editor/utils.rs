@@ -5,14 +5,13 @@ use crate::{
     state::{AppState, PanelTab, TabId},
     views::panels::tabs::editor::EditorTab,
 };
-use freya::code_editor::Rope;
 
 pub trait AppStateEditorUtils {
     fn editor_tab(&self, tab_id: TabId) -> Option<&EditorTab>;
 
     fn editor_tab_mut(&mut self, tab_id: TabId) -> Option<&mut EditorTab>;
 
-    fn editor_tab_data(&self, tab_id: TabId) -> Option<(PathBuf, Rope, FSTransport)>;
+    fn editor_tab_data(&self, tab_id: TabId) -> Option<(PathBuf, Vec<u8>, FSTransport)>;
 }
 
 impl AppStateEditorUtils for AppState {
@@ -26,11 +25,13 @@ impl AppStateEditorUtils for AppState {
             .and_then(|tab| tab.as_text_editor_mut())
     }
 
-    fn editor_tab_data(&self, tab_id: TabId) -> Option<(PathBuf, Rope, FSTransport)> {
+    fn editor_tab_data(&self, tab_id: TabId) -> Option<(PathBuf, Vec<u8>, FSTransport)> {
         let tab = self.tabs.get(&tab_id)?.as_text_editor()?;
+        // Snapshot the buffer as bytes while the read guard is held; the
+        // caller writes them without cloning the whole rope.
         Some((
             tab.path.clone(),
-            tab.data.rope.clone(),
+            tab.data.rope.bytes().collect(),
             tab.transport.clone(),
         ))
     }

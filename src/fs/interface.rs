@@ -20,5 +20,7 @@ pub trait FSTransportInterface: FSReadTransportInterface {
 
     async fn read_dir(&self, path: &Path) -> smol::io::Result<smol::fs::ReadDir>;
 
+    async fn metadata(&self, path: &Path) -> smol::io::Result<std::fs::Metadata>;
+
     async fn canonicalize(&self, path: &Path) -> smol::io::Result<PathBuf>;
 }

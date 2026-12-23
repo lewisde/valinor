@@ -98,21 +98,52 @@ impl EditorCommand for SaveFileCommand {
         if let Some(active_tab) = active_tab {
             let editor_data = radio.read().editor_tab_data(active_tab);
 
-            if let Some((file_path, rope, transport)) = editor_data {
+            if let Some((file_path, bytes, transport)) = editor_data {
                 spawn(async move {
-                    let bytes: Vec<u8> = rope.bytes().collect();
-                    let new_file_size = bytes.len() as u64;
-                    let mut options = OpenOptions::new();
-                    options.write(true).create(true);
-
                     // Report I/O failures (read-only file, deleted file, full
                     // disk, …) instead of panicking: release builds use
                     // `panic = "abort"`.
                     let write_result = async {
-                        let mut writer = transport.open(&file_path, &mut options).await?;
-                        writer.write_all(&bytes).await?;
-                        writer.set_len(new_file_size).await?;
-                        writer.sync_all().await?;
+                        // Resolve symlinks so the rename below replaces the
+                        // target, not the link itself.
+                        let target = smol::fs::canonicalize(&file_path)
+                            .await
+                            .unwrap_or_else(|_| file_path.clone());
+
+                        // Write a sibling temp file first: a crash or a full
+                        // disk mid-write cannot truncate the original.
+                        let file_name = target
+                            .file_name()
+                            .map(|name| name.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| "file".to_owned());
+                        let tmp_path = target
+                            .with_file_name(format!(".{file_name}.tmp-{}", std::process::id()));
+
+                        let mut options = OpenOptions::new();
+                        options.write(true).create(true).truncate(true);
+
+                        let write = async {
+                            let mut writer = transport.open(&tmp_path, &mut options).await?;
+                            writer.write_all(&bytes).await?;
+                            writer.sync_all().await
+                        }
+                        .await;
+                        if let Err(err) = write {
+                            let _ = smol::fs::remove_file(&tmp_path).await;
+                            return Err(err);
+                        }
+
+                        // The temp file was created with the umask permissions;
+                        // keep the original file's.
+                        if let Ok(metadata) = smol::fs::metadata(&target).await {
+                            let _ =
+                                smol::fs::set_permissions(&tmp_path, metadata.permissions()).await;
+                        }
+
+                        if let Err(err) = smol::fs::rename(&tmp_path, &target).await {
+                            let _ = smol::fs::remove_file(&tmp_path).await;
+                            return Err(err);
+                        }
                         Ok::<(), smol::io::Error>(())
                     }
                     .await;

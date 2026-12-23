@@ -29,7 +29,39 @@ impl FSTransportInterface for FSLocal {
         smol::fs::read_dir(path).await
     }
 
+    async fn metadata(&self, path: &std::path::Path) -> smol::io::Result<std::fs::Metadata> {
+        smol::fs::metadata(path).await
+    }
+
     async fn canonicalize(&self, path: &std::path::Path) -> smol::io::Result<std::path::PathBuf> {
         smol::fs::canonicalize(path).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("valinor-fs-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn metadata_reports_files_folders_and_missing_paths() {
+        let dir = temp_dir("metadata");
+        let file = dir.join("a.txt");
+        std::fs::write(&file, b"hello").unwrap();
+
+        let transport = FSLocal;
+        assert!(smol::block_on(transport.metadata(&file)).unwrap().is_file());
+        assert!(smol::block_on(transport.metadata(&dir)).unwrap().is_dir());
+        assert!(smol::block_on(transport.metadata(&dir.join("missing"))).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

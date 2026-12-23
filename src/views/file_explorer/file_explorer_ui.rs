@@ -116,7 +116,7 @@ pub async fn read_folder_as_items(
 
         // Stat through symlinks so a symlink-to-file isn't classified as a
         // folder (and vice versa).
-        let is_file = match smol::fs::metadata(&path).await {
+        let is_file = match transport.metadata(&path).await {
             Ok(metadata) => metadata.is_file(),
             // Broken symlink or vanished entry: treat it as a file so it
             // still shows up; opening it will log an error.
