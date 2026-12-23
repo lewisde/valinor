@@ -568,3 +568,117 @@ impl Component for FileExplorerItem {
             .child(self.children.clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(path: &str, state: FolderState) -> ExplorerItem {
+        ExplorerItem::Folder {
+            path: PathBuf::from(path),
+            state,
+        }
+    }
+
+    fn file(path: &str) -> ExplorerItem {
+        ExplorerItem::File {
+            path: PathBuf::from(path),
+        }
+    }
+
+    fn find<'a>(items: &'a [FlatItem], path: &str) -> &'a FlatItem {
+        items
+            .iter()
+            .find(|item| item.path == Path::new(path))
+            .unwrap_or_else(|| panic!("{path} not found in flattened items"))
+    }
+
+    #[test]
+    fn set_folder_state_opens_a_nested_folder() {
+        let mut root = folder(
+            "/proj",
+            FolderState::Opened(vec![folder(
+                "/proj/src",
+                FolderState::Opened(vec![folder("/proj/src/views", FolderState::Closed)]),
+            )]),
+        );
+
+        root.set_folder_state(
+            &PathBuf::from("/proj/src/views"),
+            FolderState::Opened(vec![file("/proj/src/views/a.rs")]),
+        );
+
+        let flat = root.flat(0, &PathBuf::from("/proj"));
+        assert!(find(&flat, "/proj/src/views").is_opened);
+        assert_eq!(find(&flat, "/proj/src/views/a.rs").depth, 3);
+    }
+
+    #[test]
+    fn set_folder_state_does_not_match_a_sibling_with_a_shared_prefix() {
+        let mut root = folder(
+            "/proj",
+            FolderState::Opened(vec![
+                folder("/proj/a", FolderState::Closed),
+                folder("/proj/ab", FolderState::Closed),
+            ]),
+        );
+
+        root.set_folder_state(
+            &PathBuf::from("/proj/ab"),
+            FolderState::Opened(vec![file("/proj/ab/x.rs")]),
+        );
+
+        let flat = root.flat(0, &PathBuf::from("/proj"));
+        assert!(!find(&flat, "/proj/a").is_opened);
+        assert!(find(&flat, "/proj/ab").is_opened);
+    }
+
+    #[test]
+    fn flat_is_depth_first_with_increasing_depths() {
+        let root = folder(
+            "/proj",
+            FolderState::Opened(vec![
+                folder(
+                    "/proj/src",
+                    FolderState::Opened(vec![file("/proj/src/main.rs")]),
+                ),
+                file("/proj/README.md"),
+            ]),
+        );
+
+        let flat = root.flat(0, &PathBuf::from("/proj"));
+        let summary: Vec<(String, usize)> = flat
+            .iter()
+            .map(|item| (item.path.to_string_lossy().into_owned(), item.depth))
+            .collect();
+
+        assert_eq!(
+            summary,
+            vec![
+                ("/proj".to_string(), 0),
+                ("/proj/src".to_string(), 1),
+                ("/proj/src/main.rs".to_string(), 2),
+                ("/proj/README.md".to_string(), 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn count_flat_items_matches_the_flattened_list() {
+        let root = folder(
+            "/proj",
+            FolderState::Opened(vec![
+                folder(
+                    "/proj/src",
+                    FolderState::Opened(vec![file("/proj/src/a.rs"), file("/proj/src/b.rs")]),
+                ),
+                file("/proj/README.md"),
+            ]),
+        );
+
+        assert_eq!(
+            count_flat_items(&root),
+            root.flat(0, &PathBuf::from("/proj")).len()
+        );
+    }
+}

@@ -895,4 +895,202 @@ mod tests {
         );
     }
 
+    fn panel_node(id: PanelId) -> DockNode<TabId, PanelId> {
+        DockNode::Panel(DockPanel::new(id, vec![]))
+    }
+
+    fn split_node(children: Vec<DockNode<TabId, PanelId>>) -> DockNode<TabId, PanelId> {
+        DockNode::Split {
+            direction: Direction::Horizontal,
+            children,
+        }
+    }
+
+    fn panel_ids(node: &DockNode<TabId, PanelId>, out: &mut Vec<PanelId>) {
+        match node {
+            DockNode::Panel(panel) => out.push(panel.panel_id),
+            DockNode::Split { children, .. } => {
+                children.iter().for_each(|child| panel_ids(child, out))
+            }
+        }
+    }
+
+    #[test]
+    fn remove_panel_flattens_a_nested_split_left_with_one_child() {
+        let (a, b, c) = (PanelId::new(), PanelId::new(), PanelId::new());
+        let mut tree = split_node(vec![
+            panel_node(a),
+            split_node(vec![panel_node(b), panel_node(c)]),
+        ]);
+
+        assert!(remove_panel_from_tree(&mut tree, c));
+
+        let mut ids = Vec::new();
+        panel_ids(&tree, &mut ids);
+        assert_eq!(ids, vec![a, b]);
+    }
+
+    #[test]
+    fn remove_panel_keeps_the_other_children_of_a_three_way_split() {
+        let (a, b, c) = (PanelId::new(), PanelId::new(), PanelId::new());
+        let mut tree = split_node(vec![panel_node(a), panel_node(b), panel_node(c)]);
+
+        assert!(remove_panel_from_tree(&mut tree, b));
+
+        let mut ids = Vec::new();
+        panel_ids(&tree, &mut ids);
+        assert_eq!(ids, vec![a, c]);
+    }
+
+    #[test]
+    fn remove_panel_returns_false_when_the_target_is_absent() {
+        let (a, missing) = (PanelId::new(), PanelId::new());
+        let mut tree = split_node(vec![panel_node(a)]);
+
+        assert!(!remove_panel_from_tree(&mut tree, missing));
+
+        let mut ids = Vec::new();
+        panel_ids(&tree, &mut ids);
+        assert_eq!(ids, vec![a]);
+    }
+
+    /// Deterministic pseudo-random generator, so a failure is reproducible.
+    struct Lcg(u64);
+
+    impl Lcg {
+        fn next(&mut self) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            self.0 >> 33
+        }
+
+        fn pick(&mut self, len: usize) -> usize {
+            (self.next() as usize) % len
+        }
+    }
+
+    fn assert_docking_invariants(app_state: &AppState, step: usize) {
+        let tree = app_state
+            .panel_tree
+            .as_ref()
+            .expect("the panel tree must always exist");
+
+        fn collect_tabs(node: &DockNode<TabId, PanelId>, out: &mut Vec<TabId>) {
+            match node {
+                DockNode::Panel(panel) => out.extend(panel.tabs.iter().copied()),
+                DockNode::Split { children, .. } => {
+                    children.iter().for_each(|child| collect_tabs(child, out))
+                }
+            }
+        }
+        let mut in_tree = Vec::new();
+        collect_tabs(tree, &mut in_tree);
+
+        for tab_id in &in_tree {
+            assert!(
+                app_state.tabs.contains_key(tab_id),
+                "step {step}: {tab_id:?} is in the panel tree but not in the tab map"
+            );
+        }
+        for tab_id in app_state.tabs.keys() {
+            assert!(
+                in_tree.contains(tab_id),
+                "step {step}: {tab_id:?} is in the tab map but not in the panel tree"
+            );
+        }
+
+        let panels = app_state.panels_in_order();
+        assert!(!panels.is_empty(), "step {step}: there must be a panel");
+        if let Some(panel_id) = app_state.focused_panel {
+            assert!(
+                tree.panel(&panel_id).is_some(),
+                "step {step}: focused panel {panel_id:?} is not in the tree"
+            );
+        }
+        for panel_id in panels {
+            if let Some(panel) = tree.panel(&panel_id)
+                && let Some(active) = panel.active_tab_id
+            {
+                assert!(
+                    panel.tabs.contains(&active),
+                    "step {step}: active tab {active:?} is not in panel {panel_id:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn docking_operations_keep_the_tree_and_tab_map_consistent() {
+        for seed in 0..5u64 {
+            let mut app_state = test_app_state();
+            let mut rng = Lcg(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) + 1);
+            let mut tab_counter = 0usize;
+
+            for step in 0..300 {
+                let panels = app_state.panels_in_order();
+                match rng.next() % 5 {
+                    0 => {
+                        let tab = dummy_tab(&format!("tab-{tab_counter}"));
+                        tab_counter += 1;
+                        let panel_id = panels[rng.pick(panels.len())];
+                        app_state.push_tab(tab, Some(panel_id));
+                    }
+                    1 => {
+                        let panel_id = panels[rng.pick(panels.len())];
+                        let side = [Side::Right, Side::Bottom, Side::Left, Side::Top][rng.pick(4)];
+                        app_state.split_panel_side(panel_id, side);
+                    }
+                    2 => {
+                        if !app_state.tabs.is_empty() {
+                            let tab_id = *app_state
+                                .tabs
+                                .keys()
+                                .nth(rng.pick(app_state.tabs.len()))
+                                .unwrap();
+                            let panel_id = panels[rng.pick(panels.len())];
+                            let target = match rng.next() % 3 {
+                                0 => DropTarget::Center(panel_id),
+                                1 => DropTarget::Split {
+                                    panel_id,
+                                    side: Side::Right,
+                                },
+                                _ => {
+                                    let len = app_state
+                                        .panel_tree
+                                        .as_ref()
+                                        .and_then(|tree| tree.panel(&panel_id))
+                                        .map(|panel| panel.tabs.len())
+                                        .unwrap_or(0);
+                                    DropTarget::Tab {
+                                        panel_id,
+                                        position: rng.pick(len + 1),
+                                    }
+                                }
+                            };
+                            app_state.move_tab(tab_id, target);
+                        }
+                    }
+                    3 => {
+                        if !app_state.tabs.is_empty() {
+                            let tab_id = *app_state
+                                .tabs
+                                .keys()
+                                .nth(rng.pick(app_state.tabs.len()))
+                                .unwrap();
+                            app_state.close_tab(tab_id);
+                        }
+                    }
+                    _ => {
+                        if panels.len() > 1 {
+                            let panel_id = panels[rng.pick(panels.len())];
+                            app_state.close_panel(panel_id);
+                        }
+                    }
+                }
+                assert_docking_invariants(&app_state, step);
+            }
+        }
+    }
 }
