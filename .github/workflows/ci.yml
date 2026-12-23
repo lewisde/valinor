@@ -18,16 +18,23 @@ jobs:
   build:
     name: build (${{ matrix.name }})
     timeout-minutes: 45
+    # macOS hosted runners are unreliable (jobs queue until GitHub cancels
+    # them), so a missing runner must not fail the pipeline. Real macOS
+    # failures still show up in the job log and as a red job.
+    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
             name: linux
+            experimental: false
           - os: windows-latest
             name: windows
+            experimental: false
           - os: macos-latest
             name: macos
+            experimental: true
 
     runs-on: ${{ matrix.os }}
 
