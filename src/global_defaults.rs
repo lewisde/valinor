@@ -1,4 +1,4 @@
-use freya::prelude::{AccessibilityIdExt, spawn_forever};
+use freya::prelude::{AccessibilityIdExt, spawn_global};
 use tracing::info;
 
 use crate::{
@@ -475,7 +475,7 @@ impl EditorCommand for OpenFileCommand {
 
     fn run(&self, _ctx: &mut CommandRunContext) {
         let mut radio_app_state = self.0;
-        spawn_forever(async move {
+        spawn_global(async move {
             let Some(file) = rfd::AsyncFileDialog::new().pick_file().await else {
                 return;
             };
@@ -512,7 +512,7 @@ impl EditorCommand for OpenFolderCommand {
 
     fn run(&self, _ctx: &mut CommandRunContext) {
         let mut radio_app_state = self.0;
-        spawn_forever(async move {
+        spawn_global(async move {
             let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
                 return;
             };

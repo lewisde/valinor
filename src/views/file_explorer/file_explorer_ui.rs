@@ -370,7 +370,9 @@ impl Component for FileExplorer {
                 .child(
                     VirtualScrollView::new_with_data(
                         (items, focused_item_index, radio_app_state),
-                        move |a, b| file_explorer_item_builder(a, channel.clone(), b),
+                        move |item: VirtualItem, b| {
+                            file_explorer_item_builder(item.index, channel.clone(), b)
+                        },
                     )
                     .length(length)
                     .item_size(25.)
@@ -469,7 +471,7 @@ fn file_explorer_item_builder(
             .cross_align(Alignment::Center)
             .expanded()
             .child(
-                svg(icon_svg)
+                SvgViewer::new(icon_svg)
                     .width(Size::px(14.0))
                     .height(Size::px(14.0))
                     .fill(Color::from_rgb(180, 180, 180))
@@ -490,7 +492,8 @@ fn file_explorer_item_builder(
         return explorer_item;
     }
 
-    DragZone::<DockDrag<DropValue>>::new(DockDrag::new(DropValue::File(path)), explorer_item)
+    DragZone::<DockDrag<DropValue>>::new(DockDrag::new(DropValue::File(path)))
+        .child(explorer_item)
         .drag_element(
             rect()
                 .interactive(false)

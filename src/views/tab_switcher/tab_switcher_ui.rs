@@ -45,7 +45,11 @@ impl Component for TabSwitcher {
                 .into_element()
         } else {
             rect()
-                .children(rows.into_iter().map(Into::into).collect::<Vec<_>>())
+                .children(
+                    rows.into_iter()
+                        .map(|row| row.into_element())
+                        .collect::<Vec<_>>(),
+                )
                 .into_element()
         };
 
@@ -89,7 +93,7 @@ impl Component for TabSwitcherRow {
             .horizontal()
             .cross_align(Alignment::Center)
             .maybe_child(self.icon.clone().map(|bytes| {
-                svg(bytes)
+                SvgViewer::new(bytes)
                     .width(Size::px(14.))
                     .height(Size::px(14.))
                     .fill(Color::from_rgb(180, 180, 180))

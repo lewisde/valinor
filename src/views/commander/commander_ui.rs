@@ -94,7 +94,6 @@ impl Component for Commander {
                     Input::new(value)
                         .width(Size::fill())
                         .auto_focus(true)
-                        .inner_margin(12.)
                         .placeholder("Run a command...")
                         .on_submit(on_submit)
                         .on_pre_key_down(|e: Event<KeyboardEventData>| match e.code {
@@ -130,7 +129,7 @@ impl Component for Commander {
                                             command_text: command.text().to_string(),
                                             is_selected: n == selected_index,
                                         }
-                                        .into()
+                                        .into_element()
                                     },
                                 ))
                                 .into_element()

@@ -94,7 +94,6 @@ impl Component for FileSearch {
                     Input::new(value)
                         .width(Size::fill())
                         .auto_focus(true)
-                        .inner_margin(12.)
                         .placeholder("Search files...")
                         .on_submit(on_submit)
                         .on_pre_key_down(|e: Event<KeyboardEventData>| match e.code {
@@ -119,7 +118,7 @@ impl Component for FileSearch {
                     rect().height(Size::px(list_height)).child(
                         VirtualScrollView::new_with_data(
                             (filtered_files, selected, radio_app_state),
-                            file_search_item_builder,
+                            |item, data| file_search_item_builder(item.index, data),
                         )
                         .length(filtered_count)
                         .item_size(ITEM_HEIGHT)
@@ -201,7 +200,7 @@ impl Component for FileSearchOption {
             .cross_align(Alignment::Center)
             .on_press(self.on_press.clone())
             .child(
-                svg(self.icon.clone())
+                SvgViewer::new(self.icon.clone())
                     .width(Size::px(14.))
                     .height(Size::px(14.))
                     .fill(Color::from_rgb(180, 180, 180))

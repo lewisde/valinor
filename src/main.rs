@@ -7,6 +7,7 @@ mod app;
 mod components;
 mod fs;
 mod global_defaults;
+mod language;
 mod settings;
 mod state;
 mod theme;
@@ -17,7 +18,6 @@ use std::path::PathBuf;
 use crate::app::AppView;
 use clap::Parser;
 use freya::prelude::*;
-use freya_performance_plugin::PerformanceOverlayPlugin;
 use tracing::info;
 use tracing_subscriber::{EnvFilter, FmtSubscriber};
 
@@ -55,10 +55,6 @@ struct Args {
     // Open certain folders or files.
     #[arg(num_args(0..))]
     paths: Vec<PathBuf>,
-
-    /// Enable the FPS overlay.
-    #[arg(long)]
-    fps: bool,
 }
 
 fn main() {
@@ -82,17 +78,10 @@ fn main() {
     info!("Starting Valinor. \n{args:#?}");
 
     launch(
-        LaunchConfig::default()
-            .with_plugin(
-                PerformanceOverlayPlugin::default()
-                    // Ctrl/Cmd+O is reserved for opening a file.
-                    .with_toggle_shortcut(Key::Named(NamedKey::F3), Modifiers::ctrl_or_meta())
-                    .with_visible(args.fps),
-            )
-            .with_window(
-                WindowConfig::new_app(AppView(args.clone()))
-                    .with_size(1100.0, 800.0)
-                    .with_title("Valinor"),
-            ),
+        LaunchConfig::default().with_window(
+            WindowConfig::new_app(AppView(args.clone()))
+                .with_size(1100.0, 800.0)
+                .with_title("Valinor"),
+        ),
     );
 }

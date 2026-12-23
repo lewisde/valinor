@@ -28,7 +28,7 @@ impl Component for Logo {
             LOGO_DISABLED
         };
 
-        svg(Bytes::from_static(logo))
+        SvgViewer::new(Bytes::from_static(logo))
             .width(Size::px(self.width))
             .height(Size::px(self.height))
     }
