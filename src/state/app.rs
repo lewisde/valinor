@@ -107,6 +107,8 @@ pub struct AppState {
     pub tabs: HashMap<TabId, Box<dyn PanelTab>>,
     pub tab_history: Vec<TabId>,
     pub tab_switcher: Option<TabSwitcherState>,
+    /// Tabs with unsaved changes waiting for the user to decide what to do.
+    pub pending_close: Option<PendingClose>,
     pub settings: AppSettings,
     pub side_panel: Option<EditorSidePanel>,
     pub default_transport: FSTransport,
@@ -121,11 +123,21 @@ pub struct AppState {
     pub task_sender: UnboundedSender<AppTask>,
 }
 
+/// A close request held back because some tabs have unsaved changes.
+#[derive(Clone, PartialEq, Debug)]
+pub struct PendingClose {
+    pub tab_ids: Vec<TabId>,
+    /// Set when the request came from closing a whole panel.
+    pub panel_id: Option<PanelId>,
+}
+
 /// A background task.
 pub enum AppTask {
     OpenFile {
         path: std::path::PathBuf,
         panel_id: PanelId,
+        /// Optional 1-based line to put the cursor on after loading.
+        line: Option<usize>,
     },
 }
 
@@ -154,6 +166,7 @@ impl AppState {
             tabs: HashMap::new(),
             tab_history: Vec::new(),
             tab_switcher: None,
+            pending_close: None,
             settings: AppSettings::load(),
             side_panel: Some(EditorSidePanel::default()),
             default_transport,
@@ -227,11 +240,27 @@ impl AppState {
         if self.focused_view == EditorView::TabSwitcher {
             self.tab_switcher = None;
         }
+        if self.focused_view == EditorView::ConfirmClose {
+            self.pending_close = None;
+        }
         if let Some(previous_focused_view) = self.previous_focused_view {
             self.focused_view = previous_focused_view;
             self.previous_focused_view = None;
         }
         self.focus_view_inner(self.focused_view);
+    }
+
+    fn tab_is_edited(&self, tab_id: TabId) -> bool {
+        self.tabs
+            .get(&tab_id)
+            .map(|tab| tab.get_data().edited)
+            .unwrap_or(false)
+    }
+
+    /// Hold a close request back until the user decided about unsaved tabs.
+    fn request_close(&mut self, tab_ids: Vec<TabId>, panel_id: Option<PanelId>) {
+        self.pending_close = Some(PendingClose { tab_ids, panel_id });
+        self.focus_view(EditorView::ConfirmClose);
     }
 
     pub fn font_size(&self) -> f32 {
@@ -330,7 +359,20 @@ impl AppState {
         true
     }
 
+    /// Close a tab, asking first if it has unsaved changes.
     pub fn close_tab(&mut self, tab_id: TabId) {
+        if self.pending_close.is_some() {
+            return;
+        }
+        if self.tab_is_edited(tab_id) {
+            self.request_close(vec![tab_id], None);
+            return;
+        }
+        self.close_tab_now(tab_id);
+    }
+
+    /// Close without asking about unsaved changes.
+    pub fn close_tab_now(&mut self, tab_id: TabId) {
         let Some((panel_id, tab_pos)) = self
             .panel_tree
             .as_ref()
@@ -511,11 +553,41 @@ impl AppState {
             DropTarget::Split { panel_id, side } => self.split_panel_side(panel_id, side),
         };
         self.task_sender
-            .unbounded_send(AppTask::OpenFile { path, panel_id })
+            .unbounded_send(AppTask::OpenFile {
+                path,
+                panel_id,
+                line: None,
+            })
             .is_ok()
     }
 
+    /// Close a panel, asking first if any of its tabs has unsaved changes.
     pub fn close_panel(&mut self, panel_id: PanelId) {
+        if self.pending_close.is_some() {
+            return;
+        }
+        let edited: Vec<TabId> = self
+            .panel_tree
+            .as_ref()
+            .and_then(|tree| tree.panel(&panel_id))
+            .map(|panel| {
+                panel
+                    .tabs
+                    .iter()
+                    .copied()
+                    .filter(|tab_id| self.tab_is_edited(*tab_id))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !edited.is_empty() {
+            self.request_close(edited, Some(panel_id));
+            return;
+        }
+        self.close_panel_now(panel_id);
+    }
+
+    /// Close a panel without asking about unsaved changes.
+    pub fn close_panel_now(&mut self, panel_id: PanelId) {
         let order = self.panels_in_order();
         // Prevent closing the last panel
         if order.len() <= 1 {
@@ -558,6 +630,26 @@ impl AppState {
         {
             switcher.selected = switcher.order.len().saturating_sub(1);
         }
+    }
+
+    /// Drop the pending close request and go back to the previous view.
+    pub fn cancel_pending_close(&mut self) {
+        self.pending_close = None;
+        self.focus_previous_view();
+    }
+
+    /// Close the pending tabs (and panel) without saving.
+    pub fn discard_pending_close(&mut self) {
+        let Some(pending) = self.pending_close.take() else {
+            return;
+        };
+        for tab_id in pending.tab_ids {
+            self.close_tab_now(tab_id);
+        }
+        if let Some(panel_id) = pending.panel_id {
+            self.close_panel_now(panel_id);
+        }
+        self.focus_previous_view();
     }
 
     pub fn focus_next_panel(&mut self) {
@@ -721,12 +813,13 @@ mod tests {
         id: TabId,
         title: String,
         focus_id: AccessibilityId,
+        edited: bool,
     }
 
     impl PanelTab for DummyTab {
         fn get_data(&self) -> PanelTabData {
             PanelTabData {
-                edited: false,
+                edited: self.edited,
                 title: self.title.clone(),
                 content_id: self.title.clone(),
                 id: self.id,
@@ -753,6 +846,14 @@ mod tests {
             id: TabId::new(),
             title: title.to_owned(),
             focus_id: next_node_id(),
+            edited: false,
+        }
+    }
+
+    fn edited_dummy_tab(title: &str) -> DummyTab {
+        DummyTab {
+            edited: true,
+            ..dummy_tab(title)
         }
     }
 
@@ -769,6 +870,7 @@ mod tests {
             tabs: HashMap::new(),
             tab_history: Vec::new(),
             tab_switcher: None,
+            pending_close: None,
             settings: AppSettings::default(),
             side_panel: Some(EditorSidePanel::default()),
             default_transport: Arc::new(Box::new(FSLocal)),
@@ -893,6 +995,50 @@ mod tests {
                 .and_then(|panel| panel.active_tab_id),
             Some(tab_b_id)
         );
+    }
+
+    #[test]
+    fn closing_an_edited_tab_asks_first() {
+        let mut app_state = test_app_state();
+        let panel_id = app_state.focused_panel.unwrap();
+        let tab = edited_dummy_tab("edited.txt");
+        let tab_id = tab.id;
+        app_state.push_tab(tab, Some(panel_id));
+
+        app_state.close_tab(tab_id);
+
+        // The tab stays open until the user decides.
+        assert!(app_state.tabs.contains_key(&tab_id));
+        assert_eq!(app_state.focused_view, EditorView::ConfirmClose);
+        assert!(app_state.pending_close.is_some());
+
+        app_state.discard_pending_close();
+        assert!(!app_state.tabs.contains_key(&tab_id));
+        assert!(app_state.pending_close.is_none());
+    }
+
+    #[test]
+    fn closing_a_panel_with_edited_tabs_asks_first() {
+        let mut app_state = test_app_state();
+        let first = app_state.focused_panel.unwrap();
+        let second = app_state.split_panel_side(first, Side::Right);
+
+        let tab = edited_dummy_tab("edited.txt");
+        let tab_id = tab.id;
+        app_state.push_tab(tab, Some(second));
+
+        app_state.close_panel(second);
+
+        assert!(app_state.tabs.contains_key(&tab_id));
+        assert_eq!(app_state.panels_in_order().len(), 2);
+        assert_eq!(
+            app_state.pending_close.as_ref().and_then(|p| p.panel_id),
+            Some(second)
+        );
+
+        app_state.discard_pending_close();
+        assert!(!app_state.tabs.contains_key(&tab_id));
+        assert_eq!(app_state.panels_in_order(), vec![first]);
     }
 
     fn panel_node(id: PanelId) -> DockNode<TabId, PanelId> {

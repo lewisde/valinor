@@ -10,7 +10,9 @@ use crate::views::file_explorer::file_explorer_ui::{
     ExplorerItem, FolderState, read_folder_as_items,
 };
 use crate::views::file_search::file_search_ui::FileSearch;
-use crate::views::panels::tabs::editor::EditorTab;
+use crate::views::panels::tabs::editor::{
+    ConfirmClose, EditorTab, FindBar, FindInFiles, GoToLineBar,
+};
 use crate::views::panels::tabs::welcome::WelcomeTab;
 use crate::views::tab_switcher::tab_switcher_ui::TabSwitcher;
 use crate::views::terminal_panel::TerminalPanel;
@@ -58,15 +60,20 @@ impl App for AppView {
             spawn(async move {
                 while let Some(task) = task_receiver.next().await {
                     match task {
-                        AppTask::OpenFile { path, panel_id } => {
+                        AppTask::OpenFile {
+                            path,
+                            panel_id,
+                            line,
+                        } => {
                             let transport = radio_app_state.read().default_transport.clone();
                             let mut app_state = radio_app_state.write();
                             app_state.focused_panel = Some(panel_id);
-                            EditorTab::open_with(
+                            EditorTab::open_with_line(
                                 radio_app_state,
                                 &mut app_state,
                                 path,
                                 transport.as_read(),
+                                line,
                             );
                         }
                     }
@@ -423,6 +430,18 @@ impl App for AppView {
             .maybe_child(
                 (focused_view == EditorView::TabSwitcher)
                     .then_some(TabSwitcher { radio_app_state }),
+            )
+            .maybe_child((focused_view == EditorView::Find).then_some(FindBar { radio_app_state }))
+            .maybe_child(
+                (focused_view == EditorView::GoToLine).then_some(GoToLineBar { radio_app_state }),
+            )
+            .maybe_child(
+                (focused_view == EditorView::FindInFiles)
+                    .then_some(FindInFiles { radio_app_state }),
+            )
+            .maybe_child(
+                (focused_view == EditorView::ConfirmClose)
+                    .then_some(ConfirmClose { radio_app_state }),
             )
             .child(
                 rect()

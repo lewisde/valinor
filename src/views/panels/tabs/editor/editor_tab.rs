@@ -9,6 +9,7 @@ use crate::{
     views::panels::tabs::editor::{
         AppStateEditorUtils,
         commands::{DecreaseFontSizeCommand, IncreaseFontSizeCommand, SaveFileCommand},
+        find::{FindCommand, FindInFilesCommand, GoToLineCommand},
     },
 };
 
@@ -16,6 +17,7 @@ use crate::theme::{GITHUB_DARK_EDITOR_THEME, GITHUB_DARK_SYNTAX_THEME};
 use freya::code_editor::{CodeEditor, CodeEditorData, LanguageId, Rope};
 use freya::prelude::*;
 use freya::radio::use_radio;
+use freya::text_edit::TextEditor;
 use tracing::info;
 
 /// A tab with an embedded Editor.
@@ -129,10 +131,22 @@ impl EditorTab {
 
     /// Open an EditorTab in the focused panel.
     pub fn open_with(
+        radio: RadioAppState,
+        app_state: &mut AppState,
+        path: PathBuf,
+        read_transport: Box<dyn FSReadTransportInterface + 'static>,
+    ) {
+        Self::open_with_line(radio, app_state, path, read_transport, None);
+    }
+
+    /// Open an EditorTab, optionally placing the cursor on a 1-based line once
+    /// the file content has loaded.
+    pub fn open_with_line(
         mut radio: RadioAppState,
         app_state: &mut AppState,
         path: PathBuf,
         read_transport: Box<dyn FSReadTransportInterface + 'static>,
+        line: Option<usize>,
     ) {
         let tab_id = TabId::new();
 
@@ -181,6 +195,9 @@ impl EditorTab {
                             editor_tab.data.rope.insert(0, &content);
                             editor_tab.data.parse();
                             editor_tab.data.measure(font_size, "Jetbrains Mono");
+                            if let Some(line) = line {
+                                move_cursor_to_line(editor_tab, line);
+                            }
                             info!("Loaded file content for {path:?}");
                         }
                     }
@@ -202,6 +219,9 @@ impl EditorTab {
         commands.register(IncreaseFontSizeCommand(radio_app_state));
         commands.register(DecreaseFontSizeCommand(radio_app_state));
         commands.register(SaveFileCommand(radio_app_state));
+        commands.register(FindCommand(radio_app_state));
+        commands.register(FindInFilesCommand(radio_app_state));
+        commands.register(GoToLineCommand(radio_app_state));
 
         // Register Shortcuts
         keyboard_shorcuts.register(
@@ -210,6 +230,7 @@ impl EditorTab {
              _radio_app_state: RadioAppState| {
                 let is_pressing_alt = is_alt(data.modifiers);
                 let is_pressing_cmd = is_cmd(data.modifiers);
+                let is_pressing_cmd_shift = is_cmd_shift(data.modifiers);
                 match data.code {
                     // Pressing `Alt .`
                     Code::Period if is_pressing_alt => {
@@ -218,6 +239,18 @@ impl EditorTab {
                     // Pressing `Alt ,`
                     Code::Comma if is_pressing_alt => {
                         commands.trigger(DecreaseFontSizeCommand::id());
+                    }
+                    // Pressing `Ctrl/Cmd Shift F`
+                    Code::KeyF if is_pressing_cmd_shift => {
+                        commands.trigger(FindInFilesCommand::id());
+                    }
+                    // Pressing `Ctrl/Cmd F`
+                    Code::KeyF if is_pressing_cmd => {
+                        commands.trigger(FindCommand::id());
+                    }
+                    // Pressing `Ctrl/Cmd G`
+                    Code::KeyG if is_pressing_cmd => {
+                        commands.trigger(GoToLineCommand::id());
                     }
                     // Pressing `Ctrl/Cmd S` (Shift allowed)
                     Code::KeyS if is_pressing_cmd => {
@@ -230,4 +263,16 @@ impl EditorTab {
             },
         )
     }
+}
+
+/// Put the cursor at the start of a 1-based line.
+fn move_cursor_to_line(editor_tab: &mut EditorTab, line: usize) {
+    let line = line
+        .saturating_sub(1)
+        .min(editor_tab.data.rope.len_lines().saturating_sub(1));
+    let char_pos = editor_tab.data.rope.line_to_char(line);
+    let utf16_pos = editor_tab.data.rope.char_to_utf16_cu(char_pos);
+    let selection = editor_tab.data.selection_mut();
+    selection.set_as_cursor();
+    selection.move_to(utf16_pos);
 }

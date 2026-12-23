@@ -8,11 +8,24 @@ pub enum EditorView {
     Commander,
     FileSearch,
     TabSwitcher,
+    Find,
+    GoToLine,
+    FindInFiles,
+    ConfirmClose,
 }
 
 impl EditorView {
     pub fn is_popup(&self) -> bool {
-        matches!(self, Self::Commander | Self::FileSearch | Self::TabSwitcher)
+        matches!(
+            self,
+            Self::Commander
+                | Self::FileSearch
+                | Self::TabSwitcher
+                | Self::Find
+                | Self::GoToLine
+                | Self::FindInFiles
+                | Self::ConfirmClose
+        )
     }
 }
 
@@ -24,6 +37,10 @@ impl Display for EditorView {
             Self::Commander => f.write_str("Commander"),
             Self::FileSearch => f.write_str("File Search"),
             Self::TabSwitcher => f.write_str("Tab Switcher"),
+            Self::Find => f.write_str("Find"),
+            Self::GoToLine => f.write_str("Go To Line"),
+            Self::FindInFiles => f.write_str("Find In Files"),
+            Self::ConfirmClose => f.write_str("Confirm Close"),
         }
     }
 }

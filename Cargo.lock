@@ -17,6 +17,7 @@ dependencies = [
  "ignore",
  "include_dir",
  "notify",
+ "regex",
  "rfd",
  "ropey",
  "rustc-hash",
