@@ -33,7 +33,7 @@ impl Component for StatusBar {
         let tab_data = if let Some(active_tab) = active_tab {
             app_state
                 .tab(&active_tab)
-                .as_text_editor()
+                .and_then(|tab| tab.as_text_editor())
                 .map(|editor_tab| {
                     (
                         (editor_tab.data.cursor_row(), editor_tab.data.cursor_col()),

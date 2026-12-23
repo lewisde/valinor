@@ -216,7 +216,13 @@ impl App for AppView {
                         return EmptyPanel { panel_id }.into_element();
                     };
 
-                    let render_fn = app_state_writable.peek().tab(&tab_id).render();
+                    let render_fn = {
+                        let app_state = app_state_writable.peek();
+                        let Some(tab) = app_state.tab(&tab_id) else {
+                            return EmptyPanel { panel_id }.into_element();
+                        };
+                        tab.render()
+                    };
                     let content = from_fn(tab_id, TabProps { tab_id }, render_fn);
                     rect()
                         .expanded()
@@ -241,7 +247,7 @@ impl App for AppView {
                     let tab_id = ctx.tab_id;
                     let (tab_data, is_active) = {
                         let state = app_state_writable.peek();
-                        let tab_data = state.tab(&tab_id).get_data();
+                        let tab_data = state.tab(&tab_id).map(|tab| tab.get_data());
                         let is_active = state
                             .panel_tree
                             .as_ref()
@@ -252,6 +258,9 @@ impl App for AppView {
                             })
                             .unwrap_or(false);
                         (tab_data, is_active)
+                    };
+                    let Some(tab_data) = tab_data else {
+                        return rect().into_element();
                     };
 
                     EditorTabButton {
@@ -272,7 +281,13 @@ impl App for AppView {
             {
                 let app_state_writable = app_state_writable.clone();
                 move |tab_id: TabId| {
-                    let tab_data = app_state_writable.peek().tab(&tab_id).get_data();
+                    let tab_data = {
+                        let state = app_state_writable.peek();
+                        state.tab(&tab_id).map(|tab| tab.get_data())
+                    };
+                    let Some(tab_data) = tab_data else {
+                        return rect().into_element();
+                    };
                     rect()
                         .interactive(false)
                         .child(EditorTabButton {

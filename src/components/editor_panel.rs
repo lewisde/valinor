@@ -52,7 +52,11 @@ impl Component for EditorTabButton {
         let mut is_hovering = use_state(|| false);
 
         let radio = use_radio::<AppState, Channel>(Channel::follow_tab(self.tab_id));
-        let is_edited = radio.read().tab(&self.tab_id).get_data().edited;
+        let is_edited = radio
+            .read()
+            .tab(&self.tab_id)
+            .map(|tab| tab.get_data().edited)
+            .unwrap_or(false);
 
         let background = match (*is_hovering.read(), self.is_selected) {
             (_, true) | (true, _) => (13, 17, 23).into(),

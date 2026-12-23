@@ -242,8 +242,8 @@ impl AppState {
         self.settings.editor.line_height
     }
 
-    pub fn tab(&self, tab_id: &TabId) -> &(dyn PanelTab + 'static) {
-        self.tabs.get(tab_id).unwrap().as_ref()
+    pub fn tab(&self, tab_id: &TabId) -> Option<&(dyn PanelTab + 'static)> {
+        self.tabs.get(tab_id).map(|tab| tab.as_ref())
     }
 
     /// Find an open tab by its content id.
@@ -299,14 +299,20 @@ impl AppState {
 
         let tab_id = tab.get_data().id;
 
-        let target = match panel_id.or(self.focused_panel).filter(|pid| {
-            self.panel_tree
-                .as_ref()
-                .and_then(|t| t.panel(pid))
-                .is_some()
-        }) {
-            Some(pid) => pid,
-            None => unreachable!("There is always at least 1 panel."),
+        // Prefer the requested panel, then the focused one, then any panel
+        // left in the tree. A stale `focused_panel` must not abort the app.
+        let Some(target) = panel_id
+            .or(self.focused_panel)
+            .filter(|pid| {
+                self.panel_tree
+                    .as_ref()
+                    .and_then(|t| t.panel(pid))
+                    .is_some()
+            })
+            .or_else(|| self.panels_in_order().first().copied())
+        else {
+            info!("Cannot open tab {tab_id:?}: there is no panel to put it in.");
+            return false;
         };
 
         self.tabs.insert(tab_id, Box::new(tab));
@@ -384,8 +390,9 @@ impl AppState {
         {
             panel.active_tab_id = tab_id;
         }
-        if let Some(tab_id) = tab_id {
-            let tab = self.tab(&tab_id);
+        if let Some(tab_id) = tab_id
+            && let Some(tab) = self.tab(&tab_id)
+        {
             request_node_focus(&tab.get_data().focus_id);
             if self.tab_switcher.is_none() {
                 self.tab_history.retain(|t| *t != tab_id);
@@ -887,4 +894,5 @@ mod tests {
             Some(tab_b_id)
         );
     }
+
 }

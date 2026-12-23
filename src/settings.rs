@@ -35,14 +35,35 @@ pub fn load_settings() -> Option<AppSettings> {
 
     // Create if it doesn't exist
     if std::fs::metadata(&settings_path).is_err() {
-        let default_settings_content = toml::to_string(&AppSettings::default()).unwrap();
-        write(&settings_path, default_settings_content).ok()?;
+        let default_settings_content = match toml::to_string(&AppSettings::default()) {
+            Ok(content) => content,
+            Err(err) => {
+                info!("Failed to serialize the default settings: {err}");
+                return None;
+            }
+        };
+        if let Err(err) = write(&settings_path, default_settings_content) {
+            info!("Failed to create the settings file {settings_path:?}: {err}");
+            return None;
+        }
         info!("Settings file didn't exist, so one was created.");
     }
 
-    let settings_content = read_to_string(&settings_path).ok()?;
+    let settings_content = match read_to_string(&settings_path) {
+        Ok(content) => content,
+        Err(err) => {
+            info!("Failed to read the settings file {settings_path:?}: {err}");
+            return None;
+        }
+    };
 
-    let settings: AppSettings = toml::from_str(&settings_content).ok()?;
+    let settings: AppSettings = match toml::from_str(&settings_content) {
+        Ok(settings) => settings,
+        Err(err) => {
+            info!("Failed to parse the settings file {settings_path:?}: {err}");
+            return None;
+        }
+    };
 
     Some(settings)
 }
@@ -70,11 +91,21 @@ pub async fn watch_settings(mut radio_app_state: RadioAppState) -> Option<()> {
 
     let settings_path = settings_path()?;
 
+    // Watch the parent directory instead of the file itself: editors commonly
+    // save atomically (write a temp file, then rename it over the target),
+    // which replaces the inode and silently breaks a watch on the file.
+    let watch_dir = settings_path.parent()?.to_path_buf();
+    let watched_path = settings_path.clone();
+
     let mut watcher = RecommendedWatcher::new(
         move |ev: notify::Result<Event>| {
-            if let Ok(ev) = ev
-                && ev.kind.is_modify()
-            {
+            let Ok(ev) = ev else {
+                return;
+            };
+            if matches!(ev.kind, notify::EventKind::Access(_)) {
+                return;
+            }
+            if ev.paths.iter().any(|path| path == &watched_path) {
                 let _ = tx.unbounded_send(());
             }
         },
@@ -83,10 +114,13 @@ pub async fn watch_settings(mut radio_app_state: RadioAppState) -> Option<()> {
     .ok()?;
 
     watcher
-        .watch(&settings_path, RecursiveMode::Recursive)
+        .watch(&watch_dir, RecursiveMode::NonRecursive)
         .ok()?;
 
     while rx.recv().await.is_ok() {
+        // Coalesce the burst of events a single save produces.
+        while rx.try_recv().is_ok() {}
+
         let settings = load_settings();
         if let Some(settings) = settings {
             let mut app_state = radio_app_state.write_channel(Channel::Settings);

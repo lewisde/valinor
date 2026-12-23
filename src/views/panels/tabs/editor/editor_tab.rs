@@ -48,10 +48,22 @@ impl PanelTab for EditorTab {
         |props| {
             let tab_id = props.tab_id;
             let radio_app_state = use_radio(Channel::follow_tab(tab_id));
-            let focus_id = radio_app_state.slice_current(move |s| &s.editor_tab(tab_id).focus_id);
-            let editor =
-                radio_app_state.slice_mut_current(move |s| &mut s.editor_tab_mut(tab_id).data);
-            CodeEditor::new(editor.into_writable(), *focus_id.read())
+            // A Copy value read: no need for a reactive slice.
+            let focus_id = radio_app_state
+                .read()
+                .editor_tab(tab_id)
+                .map(|tab| tab.focus_id);
+            let editor = radio_app_state.slice_mut_current(move |s| {
+                &mut s
+                    .editor_tab_mut(tab_id)
+                    .expect("editor tab existence is checked before slicing")
+                    .data
+            });
+            let Some(focus_id) = focus_id else {
+                // The tab was closed; the selector above is never invoked.
+                return rect().into_element();
+            };
+            CodeEditor::new(editor.into_writable(), focus_id)
                 .font_size(radio_app_state.read().font_size())
                 .line_height(radio_app_state.read().line_height())
                 .theme(GITHUB_DARK_EDITOR_THEME)
