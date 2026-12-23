@@ -68,6 +68,7 @@ tree-sitter-zig = "1.1"
 tree-sitter-swift = "0.7"
 tree-sitter-elixir = "0.3"
 tree-sitter-diff = "0.1"
+packager = "0.3.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 xcursor = "0.3"
