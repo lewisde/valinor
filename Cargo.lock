@@ -3,6 +3,34 @@
 version = 4
 
 [[package]]
+name = "Valinor"
+version = "0.29.0"
+dependencies = [
+ "async-io",
+ "async-trait",
+ "clap",
+ "freya",
+ "freya-performance-plugin",
+ "futures",
+ "futures-channel",
+ "home",
+ "ignore",
+ "include_dir",
+ "notify",
+ "rfd",
+ "ropey",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "smallvec",
+ "smol",
+ "toml 0.8.23",
+ "tracing",
+ "tracing-subscriber",
+ "xcursor",
+]
+
+[[package]]
 name = "ab_glyph"
 version = "0.2.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4786,34 +4814,6 @@ dependencies = [
  "aligned-vec",
  "num-traits",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "Valinor"
-version = "0.29.0"
-dependencies = [
- "async-io",
- "async-trait",
- "clap",
- "freya",
- "freya-performance-plugin",
- "futures",
- "futures-channel",
- "home",
- "ignore",
- "include_dir",
- "notify",
- "rfd",
- "ropey",
- "rustc-hash",
- "serde",
- "serde_json",
- "smallvec",
- "smol",
- "toml 0.8.23",
- "tracing",
- "tracing-subscriber",
- "xcursor",
 ]
 
 [[package]]
