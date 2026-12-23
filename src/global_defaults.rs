@@ -573,15 +573,36 @@ impl EditorCommand for BuildRunCommand {
 
     fn run(&self, _ctx: &mut CommandRunContext) {
         let mut radio_app_state = self.0;
+
+        // Prefer the open project folder; fall back to the directory of the
+        // active file so opening a single file inside a project still works.
+        let project_dir = {
+            let app_state = radio_app_state.read();
+            app_state
+                .file_explorer
+                .folders
+                .last()
+                .map(|folder| folder.path().to_path_buf())
+                .or_else(|| {
+                    let panel_id = app_state.focused_panel?;
+                    let tab_id = app_state
+                        .panel_tree
+                        .as_ref()?
+                        .panel(&panel_id)?
+                        .active_tab_id?;
+                    let path = app_state.tabs.get(&tab_id)?.as_text_editor()?.path.clone();
+                    path.parent().map(|parent| parent.to_path_buf())
+                })
+        };
+
+        let Some(project_dir) = project_dir else {
+            info!("Nothing is open, so there is no project to build or run.");
+            return;
+        };
+
         let mut app_state = radio_app_state.write_channel(Channel::Global);
         app_state.terminal_visible = true;
         let focus_id = app_state.terminal_focus_id;
-
-        let project_dir = app_state
-            .file_explorer
-            .folders
-            .last()
-            .map(|folder| folder.path().to_path_buf());
         drop(app_state);
 
         focus_id.request_focus();
@@ -589,12 +610,10 @@ impl EditorCommand for BuildRunCommand {
         // The handle is read from the app state so there is a single source
         // of truth (the same one the file explorer uses).
         if let Some(handle) = radio_app_state.read().terminal_handle.clone() {
-            let command = match project_dir {
-                Some(path) => {
-                    terminal_command(&format!("cd {} && cargo run", shell_escape_path(&path)))
-                }
-                None => terminal_command("cargo run"),
-            };
+            let command = terminal_command(&format!(
+                "cd {} && cargo run",
+                shell_escape_path(&project_dir)
+            ));
             if let Err(err) = handle.write(command.as_bytes()) {
                 info!("Failed to send build/run command to the terminal: {err}");
             }
