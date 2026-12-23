@@ -1,5 +1,5 @@
 /// GitHub Dark Default color theme for Valinor.
-use freya::code_editor::{EditorTheme, SyntaxTheme};
+use freya::code_editor::{EditorSyntaxTheme, EditorTheme, EditorThemePreference};
 use freya::prelude::*;
 
 pub fn github_dark_theme() -> Theme {
@@ -48,7 +48,12 @@ pub fn github_dark_theme() -> Theme {
             thumb_background: Preference::Specific(Color::from_rgb(72, 79, 88)),
             hover_thumb_background: Preference::Specific(Color::from_rgb(110, 118, 129)),
             active_thumb_background: Preference::Specific(Color::from_rgb(139, 148, 158)),
-            size: Preference::Specific(8.0),
+            thumb_cross_size: Preference::Specific(8.0),
+            expanded_thumb_cross_size: Preference::Specific(8.0),
+            opacity: Preference::Specific(0.),
+            expanded_opacity: Preference::Specific(220.),
+            cross_gap: Preference::Specific(0.),
+            expanded_cross_gap: Preference::Specific(0.),
         },
     );
     theme.set(
@@ -58,6 +63,10 @@ pub fn github_dark_theme() -> Theme {
             hover_background: Preference::Reference("focus"),
             corner_radius: Preference::Specific(CornerRadius::new_all(0.)),
         },
+    );
+    theme.set(
+        "code_editor",
+        EditorThemePreference::from(GITHUB_DARK_EDITOR_THEME),
     );
 
     theme
@@ -74,7 +83,7 @@ pub const GITHUB_DARK_EDITOR_THEME: EditorTheme = EditorTheme {
     whitespace: Color::from_af32rgb(0.2, 110, 118, 129),
 };
 
-pub const GITHUB_DARK_SYNTAX_THEME: SyntaxTheme = SyntaxTheme {
+pub const GITHUB_DARK_SYNTAX_THEME: EditorSyntaxTheme = EditorSyntaxTheme {
     text: Color::from_rgb(230, 237, 243),
     whitespace: Color::from_af32rgb(0.2, 110, 118, 129),
     comment: Color::from_rgb(139, 148, 158),

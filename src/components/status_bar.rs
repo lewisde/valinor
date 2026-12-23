@@ -37,7 +37,12 @@ impl Component for StatusBar {
                 .map(|editor_tab| {
                     (
                         (editor_tab.data.cursor_row(), editor_tab.data.cursor_col()),
-                        editor_tab.data.language_id,
+                        editor_tab
+                            .path
+                            .extension()
+                            .and_then(|extension| extension.to_str())
+                            .map(|extension| extension.to_uppercase())
+                            .unwrap_or_default(),
                     )
                 })
         } else {
@@ -85,7 +90,7 @@ impl Component for StatusBar {
                             .horizontal()
                             .spacing(4.)
                             .child(format!("Ln {}, Col {}", row + 1, col + 1))
-                            .child(format!("{}", language_id))
+                            .child(language_id)
                     })),
             )
     }

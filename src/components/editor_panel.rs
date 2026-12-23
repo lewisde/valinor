@@ -89,7 +89,7 @@ impl Component for EditorTabButton {
                     .horizontal()
                     .padding((0., 0., 0., 10.))
                     .maybe_child(self.icon.clone().map(|icon_bytes| {
-                        svg(icon_bytes)
+                        SvgViewer::new(icon_bytes)
                             .width(Size::px(14.0))
                             .height(Size::px(14.0))
                             .fill(Color::from_rgb(180, 180, 180))

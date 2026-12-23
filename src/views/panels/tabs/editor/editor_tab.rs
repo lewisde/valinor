@@ -13,8 +13,9 @@ use crate::{
     },
 };
 
-use crate::theme::{GITHUB_DARK_EDITOR_THEME, GITHUB_DARK_SYNTAX_THEME};
-use freya::code_editor::{CodeEditor, CodeEditorData, LanguageId, Rope};
+use crate::language::language_for_path;
+use crate::theme::GITHUB_DARK_SYNTAX_THEME;
+use freya::code_editor::{CodeEditor, CodeEditorData, Rope};
 use freya::prelude::*;
 use freya::radio::use_radio;
 use freya::text_edit::TextEditor;
@@ -68,7 +69,6 @@ impl PanelTab for EditorTab {
             CodeEditor::new(editor.into_writable(), focus_id)
                 .font_size(radio_app_state.read().font_size())
                 .line_height(radio_app_state.read().line_height())
-                .theme(GITHUB_DARK_EDITOR_THEME)
                 .on_pre_key_down(|e: Event<KeyboardEventData>| {
                     e.stop_propagation();
                     let alt = is_alt(e.modifiers);
@@ -152,13 +152,7 @@ impl EditorTab {
 
         let icon = app_state.file_icons.get_file(&path).svg.clone();
 
-        let mut code_data = CodeEditorData::new(
-            Rope::new(),
-            path.extension()
-                .and_then(|ext| ext.to_str())
-                .map(LanguageId::parse)
-                .unwrap_or(LanguageId::Unknown),
-        );
+        let mut code_data = CodeEditorData::new(Rope::new(), language_for_path(&path));
         code_data.set_theme(GITHUB_DARK_SYNTAX_THEME);
 
         let tab = Self::new(
@@ -175,7 +169,7 @@ impl EditorTab {
         }
 
         // Load file content asynchronously
-        spawn_forever({
+        spawn_global({
             let path = path.clone();
             async move {
                 match read_transport.read_to_string(&path).await {

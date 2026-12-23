@@ -12,14 +12,15 @@ repository = "https://github.com/marc2332/Valinor"
 devtools = ["freya/devtools"]
 
 [dependencies]
-freya = { version = "0.4.0-rc.22", features = [
+freya = { version = "0.5.4", features = [
   "markdown",
   "radio",
   "code-editor",
   "icons",
+  "icons-lucide",
   "terminal",
+  "terminal-pty",
 ] }
-freya-performance-plugin = "0.4.0-rc.22"
 
 async-io = "2.5.0"
 
@@ -43,6 +44,11 @@ notify = "6.1.1"
 rustc-hash = "2.1.1"
 ignore = "0.4.23"
 regex = "1"
+tree-sitter-rust = "0.24"
+tree-sitter-json = "0.24"
+tree-sitter-toml-ng = "0.7"
+tree-sitter-md = "0.5"
+tree-sitter-sequel = "0.3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 xcursor = "0.3"

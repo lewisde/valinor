@@ -108,7 +108,8 @@ impl Component for FindBar {
         let mut select_prev_button = select.clone();
         let mut select_next_button = select;
         let toggle_case = move |_: Event<PressEventData>| {
-            case_sensitive.set(!*case_sensitive.read());
+            let next = !*case_sensitive.read();
+            case_sensitive.set(next);
         };
 
         Overlay::new().child(
@@ -118,7 +119,6 @@ impl Component for FindBar {
                     Input::new(value)
                         .width(Size::fill())
                         .auto_focus(true)
-                        .inner_margin(10.)
                         .placeholder("Find in file...")
                         .on_submit(move |_: String| select_submit(1))
                         .on_pre_key_down(move |e: Event<KeyboardEventData>| match e.code {
@@ -215,7 +215,6 @@ impl Component for GoToLineBar {
                 Input::new(value)
                     .width(Size::fill())
                     .auto_focus(true)
-                    .inner_margin(10.)
                     .placeholder("Go to line...")
                     .on_submit(on_submit)
                     .on_pre_key_down(|e: Event<KeyboardEventData>| match e.code {
@@ -334,7 +333,6 @@ impl Component for FindInFiles {
                     Input::new(value)
                         .width(Size::fill())
                         .auto_focus(true)
-                        .inner_margin(10.)
                         .placeholder("Find in files... (Enter to search)")
                         .on_submit(on_submit)
                         .on_pre_key_down(|e: Event<KeyboardEventData>| match e.code {
@@ -356,10 +354,9 @@ impl Component for FindInFiles {
                     rect()
                         .height(Size::px(list_height))
                         .child(
-                            VirtualScrollView::new_with_data(
-                                (matches, radio),
-                                find_in_files_item_builder,
-                            )
+                            VirtualScrollView::new_with_data((matches, radio), |item, data| {
+                                find_in_files_item_builder(item.index, data)
+                            })
                             .length(count)
                             .item_size(24.)
                             .scroll_with_arrows(false),

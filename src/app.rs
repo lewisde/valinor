@@ -24,7 +24,7 @@ use crate::{global_defaults::GlobalDefaults, state::KeyboardShortcuts};
 use freya::helpers::from_fn;
 use freya::prelude::*;
 use freya::radio::*;
-use freya::terminal::{CommandBuilder, TerminalHandle, TerminalId};
+use freya::terminal::{CommandBuilder, PtyBackend, TerminalHandle, TerminalId};
 use futures::StreamExt;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -150,7 +150,7 @@ impl App for AppView {
             cmd.env_remove("RUSTUP_TOOLCHAIN");
             cmd.env("TERM", "xterm-256color");
             cmd.env("COLORTERM", "truecolor");
-            TerminalHandle::new(TerminalId::new(), cmd, None).ok()
+            TerminalHandle::new(TerminalId::new(), PtyBackend::new(cmd), None).ok()
         });
 
         // Expose the terminal handle in app state so UI actions can target it.
@@ -358,7 +358,7 @@ impl App for AppView {
                                     .padding((0., 8.))
                                     .on_press(close_panel)
                                     .child(
-                                        svg(freya::icons::lucide::x())
+                                        SvgViewer::new(freya::icons::lucide::x())
                                             .width(Size::px(16.0))
                                             .height(Size::px(16.0))
                                             .color((200, 200, 200)),
@@ -371,7 +371,7 @@ impl App for AppView {
                                     .padding((0., 8.))
                                     .on_press(split_panel)
                                     .child(
-                                        svg(freya::icons::lucide::columns_2())
+                                        SvgViewer::new(freya::icons::lucide::columns_2())
                                             .width(Size::px(20.0))
                                             .height(Size::px(20.0))
                                             .color((200, 200, 200)),
@@ -396,7 +396,6 @@ impl App for AppView {
                 container = container.panel(
                     ResizablePanel::new(PanelSize::px(225.))
                         .key("side-panel")
-                        .order(0usize)
                         .min_size(1.)
                         .child(match panel {
                             EditorSidePanel::FileExplorer => FileExplorer,
@@ -407,7 +406,6 @@ impl App for AppView {
             container = container.panel(
                 ResizablePanel::new(PanelSize::percent(100.))
                     .key(("docking-area", side_panel.is_some()))
-                    .order(1usize)
                     .child(docking_area),
             );
 
@@ -458,14 +456,12 @@ impl App for AppView {
                                     .panel(
                                         ResizablePanel::new(PanelSize::percent(90.)) //editor/main area
                                             .key("terminal-editor")
-                                            .order(0usize)
                                             .min_size(1.)
                                             .child(main_container),
                                     )
                                     .panel(
                                         ResizablePanel::new(PanelSize::percent(10.))
                                             .key("terminal-panel")
-                                            .order(1usize)
                                             .min_size(1.)
                                             .child(TerminalPanel {
                                                 handle: terminal_handle.read().clone(),
