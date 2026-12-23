@@ -169,7 +169,7 @@ impl EditorTab {
         }
 
         // Load file content asynchronously
-        spawn_global({
+        spawn_in_window({
             let path = path.clone();
             async move {
                 match read_transport.read_to_string(&path).await {
