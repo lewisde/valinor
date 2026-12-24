@@ -264,9 +264,10 @@ pub async fn read_git_statuses(root: &Path) -> HashMap<PathBuf, GitChange> {
         .arg("--numstat")
         .output()
         .await
-        && diff.status.success() {
-            parse_numstat(&diff.stdout, root, &mut numstats);
-        }
+        && diff.status.success()
+    {
+        parse_numstat(&diff.stdout, root, &mut numstats);
+    }
     if let Ok(diff) = smol::process::Command::new("git")
         .arg("-C")
         .arg(root)
@@ -275,9 +276,10 @@ pub async fn read_git_statuses(root: &Path) -> HashMap<PathBuf, GitChange> {
         .arg("--numstat")
         .output()
         .await
-        && diff.status.success() {
-            parse_numstat(&diff.stdout, root, &mut numstats);
-        }
+        && diff.status.success()
+    {
+        parse_numstat(&diff.stdout, root, &mut numstats);
+    }
 
     let mut statuses: HashMap<PathBuf, GitChange> = HashMap::new();
     let mut parts = output.stdout.split(|b| *b == 0).filter(|p| !p.is_empty());
@@ -293,10 +295,13 @@ pub async fn read_git_statuses(root: &Path) -> HashMap<PathBuf, GitChange> {
         if let Some(kind) = parse_git_status_kind(x, y) {
             let (mut added, deleted) = numstats.get(&abs).copied().unwrap_or((0, 0));
 
-            if kind == GitStatusKind::Untracked && added == 0 && deleted == 0
-                && let Ok(content) = smol::fs::read_to_string(&abs).await {
-                    added = content.lines().count();
-                }
+            if kind == GitStatusKind::Untracked
+                && added == 0
+                && deleted == 0
+                && let Ok(content) = smol::fs::read_to_string(&abs).await
+            {
+                added = content.lines().count();
+            }
 
             mark_parent_dirs(&mut statuses, root, &abs, added, deleted);
             let entry = statuses.entry(abs).or_insert(GitChange {
@@ -1105,25 +1110,27 @@ fn file_explorer_item_builder(
                     .text(format!("-{}", status.deleted)),
             );
         }
-        if status.added == 0 && status.deleted == 0
-            && let Some(kind) = status.kind {
-                let (r, g, b) = kind.color();
-                let fallback = match kind {
-                    GitStatusKind::Modified => "●",
-                    GitStatusKind::Added => "+",
-                    GitStatusKind::Deleted => "-",
-                    GitStatusKind::Renamed => "R",
-                    GitStatusKind::Untracked => "+",
-                    GitStatusKind::Conflicted => "!",
-                    GitStatusKind::Ignored => "·",
-                };
-                counts = counts.child(
-                    label()
-                        .font_size(11.0)
-                        .color(Color::from_rgb(r, g, b))
-                        .text(fallback.to_string()),
-                );
-            }
+        if status.added == 0
+            && status.deleted == 0
+            && let Some(kind) = status.kind
+        {
+            let (r, g, b) = kind.color();
+            let fallback = match kind {
+                GitStatusKind::Modified => "●",
+                GitStatusKind::Added => "+",
+                GitStatusKind::Deleted => "-",
+                GitStatusKind::Renamed => "R",
+                GitStatusKind::Untracked => "+",
+                GitStatusKind::Conflicted => "!",
+                GitStatusKind::Ignored => "·",
+            };
+            counts = counts.child(
+                label()
+                    .font_size(11.0)
+                    .color(Color::from_rgb(r, g, b))
+                    .text(fallback.to_string()),
+            );
+        }
         row = row.child(counts);
     }
 
