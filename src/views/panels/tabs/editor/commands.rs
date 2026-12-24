@@ -184,7 +184,8 @@ impl EditorCommand for SaveFileCommand {
 
 fn line_comment_prefix_for_path(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("") {
-        "py" | "sh" | "bash" | "zsh" | "toml" | "yaml" | "yml" | "rb" | "pl" | "r" | "ex" | "exs" | "nix" => "#",
+        "py" | "sh" | "bash" | "zsh" | "toml" | "yaml" | "yml" | "rb" | "pl" | "r" | "ex"
+        | "exs" | "nix" => "#",
         "lua" | "sql" | "hs" => "--",
         _ => "//",
     }
@@ -202,7 +203,10 @@ pub fn toggle_comment_editor_tab(mut radio: RadioAppState, tab_id: TabId) -> Res
 
     let rope = tab.data.rope.clone();
     let selection = tab.data.selection().clone();
-    let (start_utf16, end_utf16) = (selection.start().min(selection.end()), selection.start().max(selection.end()));
+    let (start_utf16, end_utf16) = (
+        selection.start().min(selection.end()),
+        selection.start().max(selection.end()),
+    );
 
     let start_char = rope.utf16_cu_to_char(start_utf16);
     let end_char = rope.utf16_cu_to_char(end_utf16);

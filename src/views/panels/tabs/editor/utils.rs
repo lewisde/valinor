@@ -31,7 +31,11 @@ impl AppStateEditorUtils for AppState {
         let tab = self.tabs.get(&tab_id)?.as_text_editor()?;
         // Borrow the buffer instead of materializing it; `save_editor_tab`
         // copies the bytes only after the read guard is released.
-        Some((tab.path.clone(), tab.data.rope.slice(..), tab.transport.clone()))
+        Some((
+            tab.path.clone(),
+            tab.data.rope.slice(..),
+            tab.transport.clone(),
+        ))
     }
 }
 

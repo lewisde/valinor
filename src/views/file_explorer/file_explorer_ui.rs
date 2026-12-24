@@ -182,7 +182,13 @@ fn parse_git_status_kind(x: u8, y: u8) -> Option<GitStatusKind> {
     None
 }
 
-fn mark_parent_dirs(statuses: &mut HashMap<PathBuf, GitChange>, root: &Path, path: &Path, added: usize, deleted: usize) {
+fn mark_parent_dirs(
+    statuses: &mut HashMap<PathBuf, GitChange>,
+    root: &Path,
+    path: &Path,
+    added: usize,
+    deleted: usize,
+) {
     let mut current = path.parent();
     while let Some(dir) = current {
         if !dir.starts_with(root) {
@@ -208,9 +214,15 @@ fn mark_parent_dirs(statuses: &mut HashMap<PathBuf, GitChange>, root: &Path, pat
 fn parse_numstat(output: &[u8], root: &Path, out: &mut HashMap<PathBuf, (usize, usize)>) {
     for line in String::from_utf8_lossy(output).lines() {
         let mut parts = line.splitn(3, '\t');
-        let Some(a) = parts.next() else { continue; };
-        let Some(d) = parts.next() else { continue; };
-        let Some(path) = parts.next() else { continue; };
+        let Some(a) = parts.next() else {
+            continue;
+        };
+        let Some(d) = parts.next() else {
+            continue;
+        };
+        let Some(path) = parts.next() else {
+            continue;
+        };
         let added = a.parse::<usize>().unwrap_or(0);
         let deleted = d.parse::<usize>().unwrap_or(0);
         let path = if let Some((_, newp)) = path.split_once(" => ") {
@@ -321,10 +333,21 @@ pub async fn refresh_git_statuses(roots: Vec<PathBuf>) -> HashMap<PathBuf, GitCh
 
 #[derive(Debug, Clone, PartialEq)]
 enum TreeTask {
-    OpenFolder { folder_path: PathBuf, root_path: PathBuf },
-    CloseFolder { folder_path: PathBuf, root_path: PathBuf },
-    OpenFile { file_path: PathBuf, root_path: PathBuf },
-    RemoveFolder { root_path: PathBuf },
+    OpenFolder {
+        folder_path: PathBuf,
+        root_path: PathBuf,
+    },
+    CloseFolder {
+        folder_path: PathBuf,
+        root_path: PathBuf,
+    },
+    OpenFile {
+        file_path: PathBuf,
+        root_path: PathBuf,
+    },
+    RemoveFolder {
+        root_path: PathBuf,
+    },
     RefreshGitStatus,
 }
 
@@ -342,9 +365,19 @@ struct ContextMenuState {
 
 #[derive(Clone, Debug, PartialEq)]
 enum NamePromptKind {
-    NewFile { parent: PathBuf, root_path: PathBuf },
-    NewFolder { parent: PathBuf, root_path: PathBuf },
-    Rename { path: PathBuf, root_path: PathBuf, is_file: bool },
+    NewFile {
+        parent: PathBuf,
+        root_path: PathBuf,
+    },
+    NewFolder {
+        parent: PathBuf,
+        root_path: PathBuf,
+    },
+    Rename {
+        path: PathBuf,
+        root_path: PathBuf,
+        is_file: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -388,26 +421,49 @@ impl Component for FileExplorer {
 
                     let mut should_refresh_git = false;
                     match task {
-                        TreeTask::OpenFolder { folder_path, root_path } => {
+                        TreeTask::OpenFolder {
+                            folder_path,
+                            root_path,
+                        } => {
                             let transport = radio_app_state.read().default_transport.clone();
-                            if let Ok(items) = read_folder_as_items(&folder_path, &transport).await {
+                            if let Ok(items) = read_folder_as_items(&folder_path, &transport).await
+                            {
                                 let mut app_state = radio_app_state.write();
-                                if let Some(folder) = app_state.file_explorer.folders.iter_mut().find(|folder| folder.path() == &root_path) {
-                                    folder.set_folder_state(&folder_path, FolderState::Opened(items));
+                                if let Some(folder) = app_state
+                                    .file_explorer
+                                    .folders
+                                    .iter_mut()
+                                    .find(|folder| folder.path() == &root_path)
+                                {
+                                    folder
+                                        .set_folder_state(&folder_path, FolderState::Opened(items));
                                 }
                             }
                             should_refresh_git = true;
                         }
-                        TreeTask::CloseFolder { folder_path, root_path } => {
+                        TreeTask::CloseFolder {
+                            folder_path,
+                            root_path,
+                        } => {
                             let mut app_state = radio_app_state.write();
-                            if let Some(folder) = app_state.file_explorer.folders.iter_mut().find(|folder| folder.path() == &root_path) {
+                            if let Some(folder) = app_state
+                                .file_explorer
+                                .folders
+                                .iter_mut()
+                                .find(|folder| folder.path() == &root_path)
+                            {
                                 folder.set_folder_state(&folder_path, FolderState::Closed);
                             }
                         }
                         TreeTask::OpenFile { file_path, .. } => {
                             let transport = radio_app_state.read().default_transport.clone();
                             let mut app_state = radio_app_state.write_channel(Channel::Global);
-                            EditorTab::open_with(radio_app_state, &mut app_state, file_path, transport.as_read());
+                            EditorTab::open_with(
+                                radio_app_state,
+                                &mut app_state,
+                                file_path,
+                                transport.as_read(),
+                            );
                             should_refresh_git = true;
                         }
                         TreeTask::RemoveFolder { root_path } => {
@@ -421,11 +477,26 @@ impl Component for FileExplorer {
                     }
 
                     if should_refresh_git {
-                        let roots = radio_app_state.read().file_explorer.folders.iter().map(|f| f.path().clone()).collect::<Vec<_>>();
+                        let roots = radio_app_state
+                            .read()
+                            .file_explorer
+                            .folders
+                            .iter()
+                            .map(|f| f.path().clone())
+                            .collect::<Vec<_>>();
                         let statuses = refresh_git_statuses(roots).await;
-                        radio_app_state.write().file_explorer.set_git_statuses(statuses);
+                        radio_app_state
+                            .write()
+                            .file_explorer
+                            .set_git_statuses(statuses);
                     }
-                    let item_count: usize = radio_app_state.read().file_explorer.folders.iter().map(count_flat_items).sum();
+                    let item_count: usize = radio_app_state
+                        .read()
+                        .file_explorer
+                        .folders
+                        .iter()
+                        .map(count_flat_items)
+                        .sum();
                     focused_item_index.set(item_index.min(item_count.saturating_sub(1)));
                 }
             });
@@ -441,17 +512,25 @@ impl Component for FileExplorer {
                     if let Some(folder) = folder {
                         let transport = radio_app_state.read().default_transport.clone();
                         let path = folder.path().to_owned();
-                        let items = read_folder_as_items(&path, &transport).await.unwrap_or_default();
+                        let items = read_folder_as_items(&path, &transport)
+                            .await
+                            .unwrap_or_default();
 
                         if let Some(handle) = radio_app_state.read().terminal_handle.clone() {
-                            let command = crate::state::terminal_command(&format!("cd {}", crate::state::shell_escape_path(&path)));
+                            let command = crate::state::terminal_command(&format!(
+                                "cd {}",
+                                crate::state::shell_escape_path(&path)
+                            ));
                             if let Err(err) = handle.write(command.as_bytes()) {
                                 tracing::info!("Failed to send cd command to the terminal: {err}");
                             }
                         }
 
                         let mut app_state = radio_app_state.write();
-                        app_state.file_explorer.open_folder(ExplorerItem::Folder { path, state: FolderState::Opened(items) });
+                        app_state.file_explorer.open_folder(ExplorerItem::Folder {
+                            path,
+                            state: FolderState::Opened(items),
+                        });
                         app_state.focus_view(EditorView::FilesExplorer);
                         drop(app_state);
                         let _ = channel.unbounded_send((TreeTask::RefreshGitStatus, 0));
@@ -463,21 +542,39 @@ impl Component for FileExplorer {
         let on_key_down = {
             let channel = channel.clone();
             move |ev: Event<KeyboardEventData>| {
-                let is_focused_files_explorer = radio_app_state.read().focused_view == EditorView::FilesExplorer;
+                let is_focused_files_explorer =
+                    radio_app_state.read().focused_view == EditorView::FilesExplorer;
                 if is_focused_files_explorer {
                     match ev.code {
                         Code::ArrowDown => {
-                            focused_item_index.with_mut(|mut i| { if *i < items_len - 1 { *i += 1 } });
+                            focused_item_index.with_mut(|mut i| {
+                                if *i < items_len - 1 {
+                                    *i += 1
+                                }
+                            });
                         }
                         Code::ArrowUp => {
-                            focused_item_index.with_mut(|mut i| { if *i > 0 { *i -= 1 } });
+                            focused_item_index.with_mut(|mut i| {
+                                if *i > 0 {
+                                    *i -= 1
+                                }
+                            });
                         }
                         Code::Enter => {
                             if let Some(item) = &focused_item {
                                 let task = match (item.is_file, item.is_opened) {
-                                    (true, _) => TreeTask::OpenFile { file_path: item.path.clone(), root_path: item.root_path.clone() },
-                                    (false, true) => TreeTask::CloseFolder { folder_path: item.path.clone(), root_path: item.root_path.clone() },
-                                    (false, false) => TreeTask::OpenFolder { folder_path: item.path.clone(), root_path: item.root_path.clone() },
+                                    (true, _) => TreeTask::OpenFile {
+                                        file_path: item.path.clone(),
+                                        root_path: item.root_path.clone(),
+                                    },
+                                    (false, true) => TreeTask::CloseFolder {
+                                        folder_path: item.path.clone(),
+                                        root_path: item.root_path.clone(),
+                                    },
+                                    (false, false) => TreeTask::OpenFolder {
+                                        folder_path: item.path.clone(),
+                                        root_path: item.root_path.clone(),
+                                    },
                                 };
                                 let _ = channel.unbounded_send((task, focused_item_index()));
                             }
@@ -495,7 +592,10 @@ impl Component for FileExplorer {
 
         let length = items.len();
         let mut main = if items.is_empty() {
-            rect().expanded().center().child(Button::new().on_press(open_dialog).child("Open Folder"))
+            rect()
+                .expanded()
+                .center()
+                .child(Button::new().on_press(open_dialog).child("Open Folder"))
         } else {
             rect()
                 .expanded()
@@ -519,83 +619,241 @@ impl Component for FileExplorer {
         };
 
         if let Some(menu) = context_menu.read().clone() {
-            let target_parent = if menu.is_file { menu.path.parent().unwrap_or(&menu.root_path).to_path_buf() } else { menu.path.clone() };
+            let target_parent = if menu.is_file {
+                menu.path.parent().unwrap_or(&menu.root_path).to_path_buf()
+            } else {
+                menu.path.clone()
+            };
             let menu_root = menu.root_path.clone();
             let menu_path = menu.path.clone();
             let is_file = menu.is_file;
             let is_root = menu.is_root;
 
-            let mut menu_col = rect().background((22, 27, 34)).border(Border::new().width(1.).fill((48, 54, 61))).corner_radius(8.).padding((6., 4.)).width(Size::px(220.)).spacing(2.);
-            let make_action = |text: &str| rect().padding((6., 8.)).corner_radius(6.).background(Color::TRANSPARENT).child(label().font_size(13.0).text(text.to_string()));
+            let mut menu_col = rect()
+                .background((22, 27, 34))
+                .border(Border::new().width(1.).fill((48, 54, 61)))
+                .corner_radius(8.)
+                .padding((6., 4.))
+                .width(Size::px(220.))
+                .spacing(2.);
+            let make_action = |text: &str| {
+                rect()
+                    .padding((6., 8.))
+                    .corner_radius(6.)
+                    .background(Color::TRANSPARENT)
+                    .child(label().font_size(13.0).text(text.to_string()))
+            };
 
             // New File / New Folder
             {
-                let mut cm = context_menu; let mut np = name_prompt; let mut pv = prompt_value; let parent = target_parent.clone(); let root = menu_root.clone();
-                menu_col = menu_col.child(make_action("New File").on_pointer_down(move |e: Event<PointerEventData>| { e.stop_propagation(); e.prevent_default(); cm.set(None); pv.set("untitled.txt".to_string()); np.set(Some(NamePromptState { kind: NamePromptKind::NewFile { parent: parent.clone(), root_path: root.clone() }, value: "untitled.txt".to_string() })); }));
-                let mut cm = context_menu; let mut np = name_prompt; let mut pv = prompt_value; let parent = target_parent.clone(); let root = menu_root.clone();
-                menu_col = menu_col.child(make_action("New Folder").on_pointer_down(move |e: Event<PointerEventData>| { e.stop_propagation(); e.prevent_default(); cm.set(None); pv.set("new-folder".to_string()); np.set(Some(NamePromptState { kind: NamePromptKind::NewFolder { parent: parent.clone(), root_path: root.clone() }, value: "new-folder".to_string() })); }));
+                let mut cm = context_menu;
+                let mut np = name_prompt;
+                let mut pv = prompt_value;
+                let parent = target_parent.clone();
+                let root = menu_root.clone();
+                menu_col = menu_col.child(make_action("New File").on_pointer_down(
+                    move |e: Event<PointerEventData>| {
+                        e.stop_propagation();
+                        e.prevent_default();
+                        cm.set(None);
+                        pv.set("untitled.txt".to_string());
+                        np.set(Some(NamePromptState {
+                            kind: NamePromptKind::NewFile {
+                                parent: parent.clone(),
+                                root_path: root.clone(),
+                            },
+                            value: "untitled.txt".to_string(),
+                        }));
+                    },
+                ));
+                let mut cm = context_menu;
+                let mut np = name_prompt;
+                let mut pv = prompt_value;
+                let parent = target_parent.clone();
+                let root = menu_root.clone();
+                menu_col = menu_col.child(make_action("New Folder").on_pointer_down(
+                    move |e: Event<PointerEventData>| {
+                        e.stop_propagation();
+                        e.prevent_default();
+                        cm.set(None);
+                        pv.set("new-folder".to_string());
+                        np.set(Some(NamePromptState {
+                            kind: NamePromptKind::NewFolder {
+                                parent: parent.clone(),
+                                root_path: root.clone(),
+                            },
+                            value: "new-folder".to_string(),
+                        }));
+                    },
+                ));
             }
             // Rename
             {
-                let mut cm = context_menu; let mut np = name_prompt; let mut pv = prompt_value; let path = menu_path.clone(); let root = menu_root.clone();
-                let default_name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                menu_col = menu_col.child(make_action("Rename").on_pointer_down(move |e: Event<PointerEventData>| { e.stop_propagation(); e.prevent_default(); cm.set(None); pv.set(default_name.clone()); np.set(Some(NamePromptState { kind: NamePromptKind::Rename { path: path.clone(), root_path: root.clone(), is_file }, value: default_name.clone() })); }));
+                let mut cm = context_menu;
+                let mut np = name_prompt;
+                let mut pv = prompt_value;
+                let path = menu_path.clone();
+                let root = menu_root.clone();
+                let default_name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                menu_col = menu_col.child(make_action("Rename").on_pointer_down(
+                    move |e: Event<PointerEventData>| {
+                        e.stop_propagation();
+                        e.prevent_default();
+                        cm.set(None);
+                        pv.set(default_name.clone());
+                        np.set(Some(NamePromptState {
+                            kind: NamePromptKind::Rename {
+                                path: path.clone(),
+                                root_path: root.clone(),
+                                is_file,
+                            },
+                            value: default_name.clone(),
+                        }));
+                    },
+                ));
             }
             // Delete
             if !is_root {
-                let mut cm = context_menu; let channel = channel.clone(); let path = menu_path.clone(); let root = menu_root.clone();
+                let mut cm = context_menu;
+                let channel = channel.clone();
+                let path = menu_path.clone();
+                let root = menu_root.clone();
                 let transport = radio_app_state.read().default_transport.clone();
-                menu_col = menu_col.child(make_action("Delete").on_pointer_press(move |e: Event<PointerEventData>| {
-                    e.stop_propagation(); e.prevent_default(); cm.set(None);
-                    let channel = channel.clone(); let path = path.clone(); let root = root.clone(); let transport = transport.clone();
-                    spawn(async move {
-                        let result = if is_file { transport.remove_file(&path).await } else { transport.remove_dir_all(&path).await };
-                        if let Err(err) = result { tracing::info!("Failed to delete {path:?}: {err}"); }
-                        let parent = path.parent().unwrap_or(&root).to_path_buf();
-                        let _ = channel.unbounded_send((TreeTask::OpenFolder { folder_path: parent, root_path: root.clone() }, 0));
-                        let _ = channel.unbounded_send((TreeTask::RefreshGitStatus, 0));
-                    });
-                }));
+                menu_col = menu_col.child(make_action("Delete").on_pointer_press(
+                    move |e: Event<PointerEventData>| {
+                        e.stop_propagation();
+                        e.prevent_default();
+                        cm.set(None);
+                        let channel = channel.clone();
+                        let path = path.clone();
+                        let root = root.clone();
+                        let transport = transport.clone();
+                        spawn(async move {
+                            let result = if is_file {
+                                transport.remove_file(&path).await
+                            } else {
+                                transport.remove_dir_all(&path).await
+                            };
+                            if let Err(err) = result {
+                                tracing::info!("Failed to delete {path:?}: {err}");
+                            }
+                            let parent = path.parent().unwrap_or(&root).to_path_buf();
+                            let _ = channel.unbounded_send((
+                                TreeTask::OpenFolder {
+                                    folder_path: parent,
+                                    root_path: root.clone(),
+                                },
+                                0,
+                            ));
+                            let _ = channel.unbounded_send((TreeTask::RefreshGitStatus, 0));
+                        });
+                    },
+                ));
             }
             // Copy Path
             {
-                let mut cm = context_menu; let path = menu_path.clone();
-                menu_col = menu_col.child(make_action("Copy Path").on_pointer_press(move |e: Event<PointerEventData>| {
-                    e.stop_propagation(); e.prevent_default(); cm.set(None);
-                    let _ = std::process::Command::new("wl-copy").arg(path.to_string_lossy().to_string()).spawn()
-                        .or_else(|_| std::process::Command::new("xclip").args(["-selection", "clipboard"]).arg(path.to_string_lossy().to_string()).spawn());
-                }));
+                let mut cm = context_menu;
+                let path = menu_path.clone();
+                menu_col = menu_col.child(make_action("Copy Path").on_pointer_press(
+                    move |e: Event<PointerEventData>| {
+                        e.stop_propagation();
+                        e.prevent_default();
+                        cm.set(None);
+                        let _ = std::process::Command::new("wl-copy")
+                            .arg(path.to_string_lossy().to_string())
+                            .spawn()
+                            .or_else(|_| {
+                                std::process::Command::new("xclip")
+                                    .args(["-selection", "clipboard"])
+                                    .arg(path.to_string_lossy().to_string())
+                                    .spawn()
+                            });
+                    },
+                ));
             }
             // Reveal
             {
-                let mut cm = context_menu; let path = menu_path.clone();
-                menu_col = menu_col.child(make_action("Reveal in File Manager").on_pointer_press(move |e: Event<PointerEventData>| {
-                    e.stop_propagation(); e.prevent_default(); cm.set(None);
-                    let target = if is_file { path.parent().unwrap_or(&path).to_path_buf() } else { path.clone() };
-                    let _ = std::process::Command::new("xdg-open").arg(target).spawn();
-                }));
+                let mut cm = context_menu;
+                let path = menu_path.clone();
+                menu_col = menu_col.child(make_action("Reveal in File Manager").on_pointer_press(
+                    move |e: Event<PointerEventData>| {
+                        e.stop_propagation();
+                        e.prevent_default();
+                        cm.set(None);
+                        let target = if is_file {
+                            path.parent().unwrap_or(&path).to_path_buf()
+                        } else {
+                            path.clone()
+                        };
+                        let _ = std::process::Command::new("xdg-open").arg(target).spawn();
+                    },
+                ));
             }
             // Refresh
             {
-                let mut cm = context_menu; let channel = channel.clone();
-                menu_col = menu_col.child(make_action("Refresh").on_pointer_down(move |e: Event<PointerEventData>| { e.stop_propagation(); e.prevent_default(); cm.set(None); let _ = channel.unbounded_send((TreeTask::RefreshGitStatus, 0)); }));
+                let mut cm = context_menu;
+                let channel = channel.clone();
+                menu_col = menu_col.child(make_action("Refresh").on_pointer_down(
+                    move |e: Event<PointerEventData>| {
+                        e.stop_propagation();
+                        e.prevent_default();
+                        cm.set(None);
+                        let _ = channel.unbounded_send((TreeTask::RefreshGitStatus, 0));
+                    },
+                ));
             }
             // Remove root
             if is_root {
-                let mut cm = context_menu; let channel = channel.clone(); let root = menu_root.clone();
-                menu_col = menu_col.child(make_action("Remove Folder from Workspace").on_pointer_down(move |e: Event<PointerEventData>| { e.stop_propagation(); e.prevent_default(); cm.set(None); let _ = channel.unbounded_send((TreeTask::RemoveFolder { root_path: root.clone() }, 0)); }));
+                let mut cm = context_menu;
+                let channel = channel.clone();
+                let root = menu_root.clone();
+                menu_col =
+                    menu_col.child(make_action("Remove Folder from Workspace").on_pointer_down(
+                        move |e: Event<PointerEventData>| {
+                            e.stop_propagation();
+                            e.prevent_default();
+                            cm.set(None);
+                            let _ = channel.unbounded_send((
+                                TreeTask::RemoveFolder {
+                                    root_path: root.clone(),
+                                },
+                                0,
+                            ));
+                        },
+                    ));
             }
 
-            let close_menu = move |_: Event<PointerEventData>| { context_menu.set(None); };
+            let close_menu = move |_: Event<PointerEventData>| {
+                context_menu.set(None);
+            };
             main = rect().expanded().child(main).child(
-                rect().width(Size::fill()).height(Size::window_percent(100.)).position(Position::new_global()).layer(Layer::Overlay)
+                rect()
+                    .width(Size::fill())
+                    .height(Size::window_percent(100.))
+                    .position(Position::new_global())
+                    .layer(Layer::Overlay)
                     .on_pointer_down(close_menu)
-                    .child(rect().position(Position::new_global()).margin((menu.y as f32, 0., 0., menu.x as f32)).on_pointer_down(|e: Event<PointerEventData>| { e.stop_propagation(); }).child(menu_col))
+                    .child(
+                        rect()
+                            .position(Position::new_global())
+                            .margin((menu.y as f32, 0., 0., menu.x as f32))
+                            .on_pointer_down(|e: Event<PointerEventData>| {
+                                e.stop_propagation();
+                            })
+                            .child(menu_col),
+                    ),
             );
         }
 
         if let Some(prompt) = name_prompt.read().clone() {
-            let title = match &prompt.kind { NamePromptKind::NewFile { .. } => "New File", NamePromptKind::NewFolder { .. } => "New Folder", NamePromptKind::Rename { .. } => "Rename" };
+            let title = match &prompt.kind {
+                NamePromptKind::NewFile { .. } => "New File",
+                NamePromptKind::NewFolder { .. } => "New Folder",
+                NamePromptKind::Rename { .. } => "Rename",
+            };
             let kind = prompt.kind.clone();
             let channel2 = channel.clone();
             let transport = radio_app_state.read().default_transport.clone();
@@ -603,42 +861,111 @@ impl Component for FileExplorer {
             let mut cm = context_menu;
             let on_submit = move |value: String| {
                 let name = value.trim().to_string();
-                if name.is_empty() { np.set(None); return; }
-                let kind = kind.clone(); let channel = channel2.clone(); let transport = transport.clone(); np.set(None); cm.set(None);
+                if name.is_empty() {
+                    np.set(None);
+                    return;
+                }
+                let kind = kind.clone();
+                let channel = channel2.clone();
+                let transport = transport.clone();
+                np.set(None);
+                cm.set(None);
                 spawn(async move {
                     match kind {
                         NamePromptKind::NewFile { parent, root_path } => {
                             let new_path = parent.join(&name);
-                            if let Err(err) = transport.create_file(&new_path).await { tracing::info!("Failed to create file {new_path:?}: {err}"); }
-                            let _ = channel.unbounded_send((TreeTask::OpenFolder { folder_path: parent, root_path: root_path.clone() }, 0));
-                            let _ = channel.unbounded_send((TreeTask::OpenFile { file_path: new_path, root_path }, 0));
+                            if let Err(err) = transport.create_file(&new_path).await {
+                                tracing::info!("Failed to create file {new_path:?}: {err}");
+                            }
+                            let _ = channel.unbounded_send((
+                                TreeTask::OpenFolder {
+                                    folder_path: parent,
+                                    root_path: root_path.clone(),
+                                },
+                                0,
+                            ));
+                            let _ = channel.unbounded_send((
+                                TreeTask::OpenFile {
+                                    file_path: new_path,
+                                    root_path,
+                                },
+                                0,
+                            ));
                         }
                         NamePromptKind::NewFolder { parent, root_path } => {
                             let new_path = parent.join(&name);
-                            if let Err(err) = transport.create_dir_all(&new_path).await { tracing::info!("Failed to create folder {new_path:?}: {err}"); }
-                            let _ = channel.unbounded_send((TreeTask::OpenFolder { folder_path: parent, root_path: root_path.clone() }, 0));
-                            let _ = channel.unbounded_send((TreeTask::OpenFolder { folder_path: new_path, root_path }, 0));
+                            if let Err(err) = transport.create_dir_all(&new_path).await {
+                                tracing::info!("Failed to create folder {new_path:?}: {err}");
+                            }
+                            let _ = channel.unbounded_send((
+                                TreeTask::OpenFolder {
+                                    folder_path: parent,
+                                    root_path: root_path.clone(),
+                                },
+                                0,
+                            ));
+                            let _ = channel.unbounded_send((
+                                TreeTask::OpenFolder {
+                                    folder_path: new_path,
+                                    root_path,
+                                },
+                                0,
+                            ));
                         }
-                        NamePromptKind::Rename { path, root_path, .. } => {
-                            let Some(parent) = path.parent() else { return; };
+                        NamePromptKind::Rename {
+                            path, root_path, ..
+                        } => {
+                            let Some(parent) = path.parent() else {
+                                return;
+                            };
                             let new_path = parent.join(&name);
-                            if let Err(err) = transport.rename(&path, &new_path).await { tracing::info!("Failed to rename {path:?} to {new_path:?}: {err}"); }
-                            let _ = channel.unbounded_send((TreeTask::OpenFolder { folder_path: parent.to_path_buf(), root_path }, 0));
+                            if let Err(err) = transport.rename(&path, &new_path).await {
+                                tracing::info!("Failed to rename {path:?} to {new_path:?}: {err}");
+                            }
+                            let _ = channel.unbounded_send((
+                                TreeTask::OpenFolder {
+                                    folder_path: parent.to_path_buf(),
+                                    root_path,
+                                },
+                                0,
+                            ));
                         }
                     }
                 });
             };
-            let on_cancel = move |_: Event<PointerEventData>| { name_prompt.set(None); };
+            let on_cancel = move |_: Event<PointerEventData>| {
+                name_prompt.set(None);
+            };
             main = rect().expanded().child(main).child(
-                rect().width(Size::fill()).height(Size::window_percent(100.)).position(Position::new_global()).layer(Layer::Overlay)
+                rect()
+                    .width(Size::fill())
+                    .height(Size::window_percent(100.))
+                    .position(Position::new_global())
+                    .layer(Layer::Overlay)
                     .on_pointer_down(on_cancel)
                     .child(
-                        rect().position(Position::new_global()).margin((120., 0., 0., 220.)).on_pointer_down(|e: Event<PointerEventData>| e.stop_propagation()).child(
-                            rect().background((13, 17, 23)).border(Border::new().width(1.).fill((48, 54, 61))).corner_radius(10.).padding((10., 10.)).width(Size::px(420.)).spacing(8.)
-                                .child(label().text(title.to_string()))
-                                .child(Input::new(prompt_value).width(Size::fill()).auto_focus(true).placeholder("Name...").on_submit(on_submit))
-                        )
-                    )
+                        rect()
+                            .position(Position::new_global())
+                            .margin((120., 0., 0., 220.))
+                            .on_pointer_down(|e: Event<PointerEventData>| e.stop_propagation())
+                            .child(
+                                rect()
+                                    .background((13, 17, 23))
+                                    .border(Border::new().width(1.).fill((48, 54, 61)))
+                                    .corner_radius(10.)
+                                    .padding((10., 10.))
+                                    .width(Size::px(420.))
+                                    .spacing(8.)
+                                    .child(label().text(title.to_string()))
+                                    .child(
+                                        Input::new(prompt_value)
+                                            .width(Size::fill())
+                                            .auto_focus(true)
+                                            .placeholder("Name...")
+                                            .on_submit(on_submit),
+                                    ),
+                            ),
+                    ),
             );
         }
 
@@ -657,14 +984,23 @@ fn file_explorer_item_builder(
     ),
 ) -> Element {
     let item: &FlatItem = &items[index];
-    let name = item.path.file_name().map(|name| name.to_string_lossy()).unwrap_or_else(|| item.path.to_string_lossy()).into_owned();
+    let name = item
+        .path
+        .file_name()
+        .map(|name| name.to_string_lossy())
+        .unwrap_or_else(|| item.path.to_string_lossy())
+        .into_owned();
     let is_focused = *focused_item.read() == index;
     let item = item.clone();
     let is_file = item.is_file;
     let path = item.path.clone();
     let (icon_svg, git_status) = {
         let app_state = radio_app_state.read();
-        let icon = if item.is_file { app_state.file_icons.get_file(&item.path).svg.clone() } else { app_state.file_icons.get_folder(item.is_opened).svg.clone() };
+        let icon = if item.is_file {
+            app_state.file_icons.get_file(&item.path).svg.clone()
+        } else {
+            app_state.file_icons.get_folder(item.is_opened).svg.clone()
+        };
         let status = app_state.file_explorer.git_status_for(&item.path);
         (icon, status)
     };
@@ -677,9 +1013,18 @@ fn file_explorer_item_builder(
         let task_root_path = task_root_path.clone();
         move |_| {
             let task = match (item.is_file, item.is_opened) {
-                (true, _) => TreeTask::OpenFile { file_path: task_path.clone(), root_path: task_root_path.clone() },
-                (false, true) => TreeTask::CloseFolder { folder_path: task_path.clone(), root_path: task_root_path.clone() },
-                (false, false) => TreeTask::OpenFolder { folder_path: task_path.clone(), root_path: task_root_path.clone() },
+                (true, _) => TreeTask::OpenFile {
+                    file_path: task_path.clone(),
+                    root_path: task_root_path.clone(),
+                },
+                (false, true) => TreeTask::CloseFolder {
+                    folder_path: task_path.clone(),
+                    root_path: task_root_path.clone(),
+                },
+                (false, false) => TreeTask::OpenFolder {
+                    folder_path: task_path.clone(),
+                    root_path: task_root_path.clone(),
+                },
             };
             let _ = channel.unbounded_send((task, index));
         }
@@ -710,25 +1055,79 @@ fn file_explorer_item_builder(
         }
     };
 
-    let name_color = if is_focused { None } else { git_status.and_then(|s| s.kind).map(|k| { let (r,g,b)=k.color(); Color::from_rgb(r,g,b) }) };
+    let name_color = if is_focused {
+        None
+    } else {
+        git_status.and_then(|s| s.kind).map(|k| {
+            let (r, g, b) = k.color();
+            Color::from_rgb(r, g, b)
+        })
+    };
 
-    let mut row = rect().horizontal().cross_align(Alignment::Center).expanded()
-        .child(SvgViewer::new(icon_svg).width(Size::px(14.0)).height(Size::px(14.0)).fill(Color::from_rgb(180, 180, 180)).margin(Gaps::new(0., 5., 0., 0.)))
+    let mut row = rect()
+        .horizontal()
+        .cross_align(Alignment::Center)
+        .expanded()
+        .child(
+            SvgViewer::new(icon_svg)
+                .width(Size::px(14.0))
+                .height(Size::px(14.0))
+                .fill(Color::from_rgb(180, 180, 180))
+                .margin(Gaps::new(0., 5., 0., 0.)),
+        )
         .child({
-            let mut l = label().max_lines(1).text_overflow(TextOverflow::Ellipsis).text(name.clone());
-            if let Some(color) = name_color { l = l.color(color); }
+            let mut l = label()
+                .max_lines(1)
+                .text_overflow(TextOverflow::Ellipsis)
+                .text(name.clone());
+            if let Some(color) = name_color {
+                l = l.color(color);
+            }
             l
         });
 
     if let Some(status) = git_status {
-        let mut counts = rect().width(Size::fill()).horizontal().main_align(Alignment::End).cross_align(Alignment::Center).spacing(4.).padding(Gaps::new(0., 8., 0., 0.));
-        if status.added > 0 { counts = counts.child(label().font_size(11.0).color(Color::from_rgb(126, 231, 135)).text(format!("+{}", status.added))); }
-        if status.deleted > 0 { counts = counts.child(label().font_size(11.0).color(Color::from_rgb(248, 81, 73)).text(format!("-{}", status.deleted))); }
+        let mut counts = rect()
+            .width(Size::fill())
+            .horizontal()
+            .main_align(Alignment::End)
+            .cross_align(Alignment::Center)
+            .spacing(4.)
+            .padding(Gaps::new(0., 8., 0., 0.));
+        if status.added > 0 {
+            counts = counts.child(
+                label()
+                    .font_size(11.0)
+                    .color(Color::from_rgb(126, 231, 135))
+                    .text(format!("+{}", status.added)),
+            );
+        }
+        if status.deleted > 0 {
+            counts = counts.child(
+                label()
+                    .font_size(11.0)
+                    .color(Color::from_rgb(248, 81, 73))
+                    .text(format!("-{}", status.deleted)),
+            );
+        }
         if status.added == 0 && status.deleted == 0 {
             if let Some(kind) = status.kind {
-                let (r,g,b)=kind.color();
-                let fallback = match kind { GitStatusKind::Modified=>"●", GitStatusKind::Added=>"+", GitStatusKind::Deleted=>"-", GitStatusKind::Renamed=>"R", GitStatusKind::Untracked=>"+", GitStatusKind::Conflicted=>"!", GitStatusKind::Ignored=>"·" };
-                counts = counts.child(label().font_size(11.0).color(Color::from_rgb(r,g,b)).text(fallback.to_string()));
+                let (r, g, b) = kind.color();
+                let fallback = match kind {
+                    GitStatusKind::Modified => "●",
+                    GitStatusKind::Added => "+",
+                    GitStatusKind::Deleted => "-",
+                    GitStatusKind::Renamed => "R",
+                    GitStatusKind::Untracked => "+",
+                    GitStatusKind::Conflicted => "!",
+                    GitStatusKind::Ignored => "·",
+                };
+                counts = counts.child(
+                    label()
+                        .font_size(11.0)
+                        .color(Color::from_rgb(r, g, b))
+                        .text(fallback.to_string()),
+                );
             }
         }
         row = row.child(counts);
@@ -745,11 +1144,20 @@ fn file_explorer_item_builder(
     }
     .into_element();
 
-    if !is_file { return explorer_item; }
+    if !is_file {
+        return explorer_item;
+    }
 
     DragZone::<DockDrag<DropValue>>::new(DockDrag::new(DropValue::File(path)))
         .child(explorer_item)
-        .drag_element(rect().interactive(false).background((13, 17, 23)).corner_radius(6.).padding((4., 8.)).child(label().max_lines(1).text(name)))
+        .drag_element(
+            rect()
+                .interactive(false)
+                .background((13, 17, 23))
+                .corner_radius(6.)
+                .padding((4., 8.))
+                .child(label().max_lines(1).text(name)),
+        )
         .into_element()
 }
 
@@ -770,18 +1178,32 @@ impl Component for FileExplorerItem {
         let on_pointerenter = move |_| status.set(ButtonStatus::Hovering);
         let on_pointer_leave = move |_| status.set(ButtonStatus::Idle);
         let on_press_handler = self.on_press.clone();
-        let on_press = move |_: Event<PressEventData>| { on_press_handler.call(()); };
+        let on_press = move |_: Event<PressEventData>| {
+            on_press_handler.call(());
+        };
         let on_secondary_down = self.on_secondary_down.clone();
-        let on_pointer_down = move |e: Event<PointerEventData>| { if let Some(handler) = &on_secondary_down { handler.call(e); } };
+        let on_pointer_down = move |e: Event<PointerEventData>| {
+            if let Some(handler) = &on_secondary_down {
+                handler.call(e);
+            }
+        };
 
         let background = match *status.read() {
             ButtonStatus::Idle | ButtonStatus::Hovering if self.is_focused => (22, 27, 34).into(),
             ButtonStatus::Hovering => (110, 118, 129, 0.1).into(),
             ButtonStatus::Idle => Color::TRANSPARENT,
         };
-        let color: Color = if self.is_focused { (230, 237, 243).into() } else { (125, 133, 144).into() };
+        let color: Color = if self.is_focused {
+            (230, 237, 243).into()
+        } else {
+            (125, 133, 144).into()
+        };
         let padding_left = (self.depth * 10) + 10;
-        let border = if self.is_focused { Border::new().width(1.).fill((140, 148, 158)) } else { Border::new().width(0.).fill(Color::TRANSPARENT) };
+        let border = if self.is_focused {
+            Border::new().width(1.).fill((140, 148, 158))
+        } else {
+            Border::new().width(0.).fill(Color::TRANSPARENT)
+        };
 
         rect()
             .on_pointer_enter(on_pointerenter)
