@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use ropey::RopeSlice;
+
 use crate::{
     fs::FSTransport,
     state::{AppState, PanelTab, TabId},
@@ -11,7 +13,7 @@ pub trait AppStateEditorUtils {
 
     fn editor_tab_mut(&mut self, tab_id: TabId) -> Option<&mut EditorTab>;
 
-    fn editor_tab_data(&self, tab_id: TabId) -> Option<(PathBuf, Vec<u8>, FSTransport)>;
+    fn editor_tab_data(&self, tab_id: TabId) -> Option<(PathBuf, RopeSlice<'_>, FSTransport)>;
 }
 
 impl AppStateEditorUtils for AppState {
@@ -25,15 +27,11 @@ impl AppStateEditorUtils for AppState {
             .and_then(|tab| tab.as_text_editor_mut())
     }
 
-    fn editor_tab_data(&self, tab_id: TabId) -> Option<(PathBuf, Vec<u8>, FSTransport)> {
+    fn editor_tab_data(&self, tab_id: TabId) -> Option<(PathBuf, RopeSlice<'_>, FSTransport)> {
         let tab = self.tabs.get(&tab_id)?.as_text_editor()?;
-        // Snapshot the buffer as bytes while the read guard is held; the
-        // caller writes them without cloning the whole rope.
-        Some((
-            tab.path.clone(),
-            tab.data.rope.bytes().collect(),
-            tab.transport.clone(),
-        ))
+        // Borrow the buffer instead of materializing it; `save_editor_tab`
+        // copies the bytes only after the read guard is released.
+        Some((tab.path.clone(), tab.data.rope.slice(..), tab.transport.clone()))
     }
 }
 

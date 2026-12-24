@@ -7,7 +7,7 @@ use crate::theme::github_dark_theme;
 use crate::views::commander::commander_ui::Commander;
 use crate::views::file_explorer::FileExplorer;
 use crate::views::file_explorer::file_explorer_ui::{
-    ExplorerItem, FolderState, read_folder_as_items,
+    ExplorerItem, FolderState, read_folder_as_items, refresh_git_statuses,
 };
 use crate::views::file_search::file_search_ui::FileSearch;
 use crate::views::panels::tabs::editor::{
@@ -120,6 +120,21 @@ impl App for AppView {
                             });
                         }
                     }
+                }
+
+                let roots = radio_app_state
+                    .read()
+                    .file_explorer
+                    .folders
+                    .iter()
+                    .map(|f| f.path().clone())
+                    .collect::<Vec<_>>();
+                if !roots.is_empty() {
+                    let statuses = refresh_git_statuses(roots).await;
+                    radio_app_state
+                        .write_channel(AppChannel::FileExplorer)
+                        .file_explorer
+                        .set_git_statuses(statuses);
                 }
             });
         });

@@ -36,6 +36,31 @@ impl FSTransportInterface for FSLocal {
     async fn canonicalize(&self, path: &std::path::Path) -> smol::io::Result<std::path::PathBuf> {
         smol::fs::canonicalize(path).await
     }
+
+    async fn create_dir_all(&self, path: &std::path::Path) -> smol::io::Result<()> {
+        smol::fs::create_dir_all(path).await
+    }
+
+    async fn create_file(&self, path: &std::path::Path) -> smol::io::Result<()> {
+        smol::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .await?;
+        Ok(())
+    }
+
+    async fn remove_file(&self, path: &std::path::Path) -> smol::io::Result<()> {
+        smol::fs::remove_file(path).await
+    }
+
+    async fn remove_dir_all(&self, path: &std::path::Path) -> smol::io::Result<()> {
+        smol::fs::remove_dir_all(path).await
+    }
+
+    async fn rename(&self, from: &std::path::Path, to: &std::path::Path) -> smol::io::Result<()> {
+        smol::fs::rename(from, to).await
+    }
 }
 
 #[cfg(test)]

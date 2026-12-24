@@ -8,6 +8,7 @@ use crate::state::{
     AppStateUtils, Channel, CommandRunContext, EditorCommand, RadioAppState, TabId, command_matches,
 };
 use freya::code_editor::{BASE_FONT_SIZE, MAX_FONT_SIZE};
+use freya::text_edit::TextEditor;
 use tracing::info;
 
 use crate::views::panels::tabs::editor::utils::AppStateEditorUtils;
@@ -60,9 +61,14 @@ async fn write_file_atomic(
 
 /// Save a tab's buffer to disk and mark it as saved.
 pub async fn save_editor_tab(mut radio: RadioAppState, tab_id: TabId) -> Result<(), String> {
-    let data = radio.read().editor_tab_data(tab_id);
-    let Some((file_path, bytes, transport)) = data else {
-        return Err(format!("tab {tab_id} is no longer an editor tab"));
+    let (file_path, bytes, transport) = {
+        let app_state = radio.read();
+        let Some((file_path, slice, transport)) = app_state.editor_tab_data(tab_id) else {
+            return Err(format!("tab {tab_id} is no longer an editor tab"));
+        };
+        // Materialize the bytes while the read guard is held (the RopeSlice
+        // borrows the app state), then drop the guard before the async write.
+        (file_path, slice.bytes().collect::<Vec<u8>>(), transport)
     };
 
     write_file_atomic(&transport, &file_path, &bytes)
@@ -173,5 +179,132 @@ impl EditorCommand for SaveFileCommand {
                 info!("Failed to save {err}");
             }
         });
+    }
+}
+
+fn line_comment_prefix_for_path(path: &Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()).unwrap_or("") {
+        "py" | "sh" | "bash" | "zsh" | "toml" | "yaml" | "yml" | "rb" | "pl" | "r" | "ex" | "exs" | "nix" => "#",
+        "lua" | "sql" | "hs" => "--",
+        _ => "//",
+    }
+}
+
+pub fn toggle_comment_editor_tab(mut radio: RadioAppState, tab_id: TabId) -> Result<(), String> {
+    let mut app_state = radio.write_channel(Channel::follow_tab(tab_id));
+    let font_size = app_state.font_size();
+    let Some(tab) = app_state.editor_tab_mut(tab_id) else {
+        return Err(format!("tab {tab_id} is no longer an editor tab"));
+    };
+
+    let prefix = line_comment_prefix_for_path(&tab.path);
+    let prefix_with_space = format!("{prefix} ");
+
+    let rope = tab.data.rope.clone();
+    let selection = tab.data.selection().clone();
+    let (start_utf16, end_utf16) = (selection.start().min(selection.end()), selection.start().max(selection.end()));
+
+    let start_char = rope.utf16_cu_to_char(start_utf16);
+    let end_char = rope.utf16_cu_to_char(end_utf16);
+    let start_line = rope.char_to_line(start_char);
+    // If selection ends exactly at start of a line (and is not empty), don't include that next line.
+    let mut end_line = rope.char_to_line(end_char);
+    if end_utf16 > start_utf16 && end_char == rope.line_to_char(end_line) && end_line > start_line {
+        end_line -= 1;
+    }
+
+    let mut lines: Vec<usize> = (start_line..=end_line).collect();
+    if lines.is_empty() {
+        return Ok(());
+    }
+
+    // Determine whether to uncomment: all non-empty/whitespace-only lines must be commented.
+    let mut all_commented = true;
+    for &line_idx in &lines {
+        let line_slice = rope.line(line_idx);
+        let line_str: String = line_slice.chars().collect();
+        let trimmed = line_str.trim_start_matches([' ', '\t']);
+        if trimmed.is_empty() || trimmed == "\n" || trimmed == "\r\n" {
+            continue;
+        }
+        if !(trimmed.starts_with(&prefix_with_space) || trimmed.starts_with(prefix)) {
+            all_commented = false;
+            break;
+        }
+    }
+
+    // Apply from bottom to top to keep earlier offsets stable.
+    lines.reverse();
+    for line_idx in lines {
+        let line_start_char = rope.line_to_char(line_idx);
+        let line_slice = rope.line(line_idx);
+        let line_str: String = line_slice.chars().collect();
+
+        // find first non-whitespace column
+        let mut indent_chars = 0usize;
+        for ch in line_str.chars() {
+            if ch == ' ' || ch == '\t' {
+                indent_chars += 1;
+            } else {
+                break;
+            }
+        }
+        let indent_utf16 = rope.char_to_utf16_cu(line_start_char + indent_chars);
+
+        let trimmed = line_str.trim_start_matches([' ', '\t']);
+        if trimmed.is_empty() || trimmed == "\n" || trimmed == "\r\n" {
+            continue;
+        }
+
+        if all_commented {
+            // remove prefix + optional single space
+            if trimmed.starts_with(&prefix_with_space) {
+                let remove_len = prefix_with_space.encode_utf16().count();
+                tab.data.remove(indent_utf16..indent_utf16 + remove_len);
+            } else if trimmed.starts_with(prefix) {
+                let remove_len = prefix.encode_utf16().count();
+                tab.data.remove(indent_utf16..indent_utf16 + remove_len);
+            }
+        } else {
+            tab.data.insert(&prefix_with_space, indent_utf16);
+        }
+    }
+
+    tab.data.parse();
+    tab.data.measure(font_size, "Jetbrains Mono");
+    Ok(())
+}
+
+#[derive(Clone)]
+pub struct ToggleCommentCommand(pub RadioAppState);
+
+impl ToggleCommentCommand {
+    pub fn id() -> &'static str {
+        "toggle-comment"
+    }
+}
+
+impl EditorCommand for ToggleCommentCommand {
+    fn matches(&self, input: &str) -> bool {
+        command_matches(self.text(), input)
+    }
+
+    fn id(&self) -> &str {
+        Self::id()
+    }
+
+    fn text(&self) -> &str {
+        "Toggle Comment"
+    }
+
+    fn run(&self, _ctx: &mut CommandRunContext) {
+        let radio = self.0;
+        let Some(active_tab) = radio.get_active_tab() else {
+            return;
+        };
+
+        if let Err(err) = toggle_comment_editor_tab(radio, active_tab) {
+            info!("Failed to toggle comment: {err}");
+        }
     }
 }

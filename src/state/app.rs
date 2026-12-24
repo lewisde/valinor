@@ -877,6 +877,7 @@ mod tests {
             file_explorer: FileExplorerState {
                 folders: Vec::new(),
                 focus_id: next_node_id(),
+                git_statuses: std::collections::HashMap::new(),
             },
             file_icons: FileIcons::new(),
             terminal_visible: false,

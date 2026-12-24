@@ -8,7 +8,9 @@ use crate::{
     },
     views::panels::tabs::editor::{
         AppStateEditorUtils,
-        commands::{DecreaseFontSizeCommand, IncreaseFontSizeCommand, SaveFileCommand},
+        commands::{
+            DecreaseFontSizeCommand, IncreaseFontSizeCommand, SaveFileCommand, ToggleCommentCommand,
+        },
         find::{FindCommand, FindInFilesCommand, GoToLineCommand},
     },
 };
@@ -78,7 +80,7 @@ impl PanelTab for EditorTab {
                         || matches!(
                             e.code,
                             Code::KeyS | Code::KeyW | Code::KeyP | Code::KeyO | Code::Tab
-                            | Code::KeyB | Code::Backquote
+                            | Code::KeyB | Code::Backquote | Code::Slash
                                 if cmd || cmd_shift
                         );
                     if is_global_shortcut {
@@ -216,6 +218,7 @@ impl EditorTab {
         commands.register(FindCommand(radio_app_state));
         commands.register(FindInFilesCommand(radio_app_state));
         commands.register(GoToLineCommand(radio_app_state));
+        commands.register(ToggleCommentCommand(radio_app_state));
 
         // Register Shortcuts
         keyboard_shorcuts.register(
@@ -249,6 +252,10 @@ impl EditorTab {
                     // Pressing `Ctrl/Cmd S` (Shift allowed)
                     Code::KeyS if is_pressing_cmd => {
                         commands.trigger(SaveFileCommand::id());
+                    }
+                    // Pressing `Ctrl/Cmd /`
+                    Code::Slash if is_pressing_cmd => {
+                        commands.trigger(ToggleCommentCommand::id());
                     }
                     _ => return false,
                 }
