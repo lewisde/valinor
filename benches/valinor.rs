@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use Valinor::state::command_matches;
 use Valinor::views::file_explorer::file_explorer_ui::{ExplorerItem, FolderState};
+use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 
 fn make_tree(depth: usize, breadth: usize, leaf_files: usize, prefix: &str) -> ExplorerItem {
     fn build(path: PathBuf, depth: usize, breadth: usize, leaf_files: usize) -> ExplorerItem {
@@ -20,7 +20,12 @@ fn make_tree(depth: usize, breadth: usize, leaf_files: usize, prefix: &str) -> E
 
         let mut items = Vec::new();
         for i in 0..breadth {
-            items.push(build(path.join(format!("dir_{i}")), depth - 1, breadth, leaf_files));
+            items.push(build(
+                path.join(format!("dir_{i}")),
+                depth - 1,
+                breadth,
+                leaf_files,
+            ));
         }
         for i in 0..leaf_files {
             items.push(ExplorerItem::File {
@@ -38,12 +43,18 @@ fn make_tree(depth: usize, breadth: usize, leaf_files: usize, prefix: &str) -> E
 
 fn bench_file_explorer_flatten(c: &mut Criterion) {
     let mut group = c.benchmark_group("file_explorer_flatten");
-    for (name, depth, breadth, leaf_files) in [("small", 2, 3, 5), ("medium", 3, 4, 8), ("large", 4, 4, 10)] {
+    for (name, depth, breadth, leaf_files) in
+        [("small", 2, 3, 5), ("medium", 3, 4, 8), ("large", 4, 4, 10)]
+    {
         let tree = make_tree(depth, breadth, leaf_files, "/proj");
         let root = PathBuf::from("/proj");
-        group.bench_with_input(BenchmarkId::new("flat", name), &tree, |b, tree: &ExplorerItem| {
-            b.iter(|| tree.flat(0, &root));
-        });
+        group.bench_with_input(
+            BenchmarkId::new("flat", name),
+            &tree,
+            |b, tree: &ExplorerItem| {
+                b.iter(|| tree.flat(0, &root));
+            },
+        );
     }
     group.finish();
 }

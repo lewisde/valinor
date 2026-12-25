@@ -4,11 +4,11 @@
 )]
 #![allow(non_snake_case)]
 
+use Valinor::app::{AppView, Args};
 use clap::Parser;
 use freya::prelude::*;
 use tracing::info;
 use tracing_subscriber::{EnvFilter, FmtSubscriber};
-use Valinor::app::{AppView, Args};
 
 /// Fall back to the Adwaita cursor theme when the host theme isn't reachable
 /// inside the Flatpak sandbox (causes an invisible cursor on Wayland).
@@ -37,8 +37,6 @@ fn fix_flatpak_cursor_theme() {
         }
     }
 }
-
-
 
 fn main() {
     #[cfg(target_os = "linux")]
