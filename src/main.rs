@@ -2,24 +2,13 @@
     all(not(debug_assertions), target_os = "windows"),
     windows_subsystem = "windows"
 )]
+#![allow(non_snake_case)]
 
-mod app;
-mod components;
-mod fs;
-mod global_defaults;
-mod language;
-mod settings;
-mod state;
-mod theme;
-mod views;
-
-use std::path::PathBuf;
-
-use crate::app::AppView;
 use clap::Parser;
 use freya::prelude::*;
 use tracing::info;
 use tracing_subscriber::{EnvFilter, FmtSubscriber};
+use Valinor::app::{AppView, Args};
 
 /// Fall back to the Adwaita cursor theme when the host theme isn't reachable
 /// inside the Flatpak sandbox (causes an invisible cursor on Wayland).
@@ -49,13 +38,7 @@ fn fix_flatpak_cursor_theme() {
     }
 }
 
-#[derive(Parser, Debug, PartialEq, Clone)]
-#[command(version, about, long_about = None)]
-struct Args {
-    // Open certain folders or files.
-    #[arg(num_args(0..))]
-    paths: Vec<PathBuf>,
-}
+
 
 fn main() {
     #[cfg(target_os = "linux")]

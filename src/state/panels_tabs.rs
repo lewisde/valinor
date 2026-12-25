@@ -33,6 +33,12 @@ static PANEL_IDS: AtomicU64 = AtomicU64::new(0);
 #[derive(PartialEq, Eq, Debug, Clone, Copy, Hash, PartialOrd, Ord)]
 pub struct TabId(u64);
 
+impl Default for TabId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TabId {
     pub fn new() -> Self {
         let n = TAB_IDS.fetch_add(1, Ordering::Relaxed);
@@ -48,6 +54,12 @@ impl Display for TabId {
 
 #[derive(PartialEq, Eq, Debug, Clone, Copy, Hash, PartialOrd, Ord)]
 pub struct PanelId(u64);
+
+impl Default for PanelId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl PanelId {
     pub fn new() -> Self {

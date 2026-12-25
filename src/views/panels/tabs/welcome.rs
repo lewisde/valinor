@@ -31,6 +31,12 @@ impl PanelTab for WelcomeTab {
     }
 }
 
+impl Default for WelcomeTab {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl WelcomeTab {
     pub fn new() -> Self {
         Self {

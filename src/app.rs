@@ -1,4 +1,3 @@
-use crate::Args;
 use crate::components::StatusBar;
 use crate::components::{EditorTabButton, EmptyPanel};
 use crate::settings::watch_settings;
@@ -21,16 +20,26 @@ use crate::{
     state::EditorCommands,
 };
 use crate::{global_defaults::GlobalDefaults, state::KeyboardShortcuts};
+use clap::Parser;
 use freya::helpers::from_fn;
 use freya::prelude::*;
 use freya::radio::*;
 use freya::terminal::{CommandBuilder, PtyBackend, TerminalHandle, TerminalId};
 use futures::StreamExt;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use tracing::info;
 
 use crate::state::{AppState, AppTask, Channel as AppChannel, PanelId, TabId};
+
+#[derive(Parser, Debug, PartialEq, Clone)]
+#[command(version, about, long_about = None)]
+pub struct Args {
+    // Open certain folders or files.
+    #[arg(num_args(0..))]
+    pub paths: Vec<PathBuf>,
+}
 
 #[derive(PartialEq)]
 pub struct AppView(pub Args);

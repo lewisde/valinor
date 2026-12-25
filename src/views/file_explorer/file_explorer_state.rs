@@ -45,6 +45,12 @@ pub struct FileExplorerState {
     pub git_statuses: HashMap<PathBuf, GitChange>,
 }
 
+impl Default for FileExplorerState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl FileExplorerState {
     pub fn new() -> Self {
         Self {

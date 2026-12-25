@@ -7,6 +7,12 @@ pub struct Overlay {
     children: Vec<Element>,
 }
 
+impl Default for Overlay {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Overlay {
     pub fn new() -> Self {
         Self {
