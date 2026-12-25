@@ -68,3 +68,17 @@ mod tests {
         assert!(!is_cmd_shift(Modifiers::CONTROL));
     }
 }
+
+#[cfg(test)]
+mod alt_tests {
+    use super::*;
+
+    #[test]
+    fn alt_is_detected_alone_and_combined() {
+        assert!(is_alt(Modifiers::ALT));
+        assert!(is_alt(Modifiers::ALT | Modifiers::CONTROL));
+        assert!(is_alt(Modifiers::ALT | Modifiers::META));
+        assert!(!is_alt(Modifiers::CONTROL));
+        assert!(!is_alt(Modifiers::empty()));
+    }
+}

@@ -44,3 +44,43 @@ impl Display for EditorView {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transient_views_are_popups() {
+        let popups = [
+            EditorView::Commander,
+            EditorView::FileSearch,
+            EditorView::TabSwitcher,
+            EditorView::Find,
+            EditorView::GoToLine,
+            EditorView::FindInFiles,
+            EditorView::ConfirmClose,
+        ];
+        for view in popups {
+            assert!(view.is_popup(), "{view} should be a popup");
+        }
+    }
+
+    #[test]
+    fn main_views_are_not_popups() {
+        assert!(!EditorView::Panels.is_popup());
+        assert!(!EditorView::FilesExplorer.is_popup());
+    }
+
+    #[test]
+    fn views_display_human_readable_names() {
+        assert_eq!(EditorView::Panels.to_string(), "Panels");
+        assert_eq!(EditorView::FilesExplorer.to_string(), "Files Explorer");
+        assert_eq!(EditorView::TabSwitcher.to_string(), "Tab Switcher");
+        assert_eq!(EditorView::GoToLine.to_string(), "Go To Line");
+    }
+
+    #[test]
+    fn panels_is_the_default_view() {
+        assert_eq!(EditorView::default(), EditorView::Panels);
+    }
+}

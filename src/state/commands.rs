@@ -51,3 +51,89 @@ impl EditorCommands {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use super::*;
+
+    #[test]
+    fn command_matches_is_a_case_insensitive_substring_match() {
+        assert!(command_matches("Split Panel", "split"));
+        assert!(command_matches("Split Panel", "PANEL"));
+        assert!(command_matches("Split Panel", ""));
+        assert!(!command_matches("Split Panel", "close"));
+        assert!(!command_matches("Split Panel", "spl it"));
+    }
+
+    struct MockCommand {
+        id: &'static str,
+        text: &'static str,
+        runs: Arc<AtomicUsize>,
+    }
+
+    impl EditorCommand for MockCommand {
+        fn matches(&self, input: &str) -> bool {
+            command_matches(self.text, input)
+        }
+
+        fn id(&self) -> &str {
+            self.id
+        }
+
+        fn text(&self) -> &str {
+            self.text
+        }
+
+        fn run(&self, _ctx: &mut CommandRunContext) {
+            self.runs.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    fn mock(id: &'static str, text: &'static str, runs: &Arc<AtomicUsize>) -> MockCommand {
+        MockCommand {
+            id,
+            text,
+            runs: runs.clone(),
+        }
+    }
+
+    #[test]
+    fn trigger_runs_the_registered_command() {
+        let runs = Arc::new(AtomicUsize::new(0));
+        let mut commands = EditorCommands::default();
+        commands.register(mock("mock", "Mock Command", &runs));
+
+        commands.trigger("mock");
+        assert_eq!(runs.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn triggering_an_unknown_command_does_nothing() {
+        let commands = EditorCommands::default();
+        commands.trigger("not-registered");
+        // No panic is the assertion.
+    }
+
+    #[test]
+    fn registering_an_existing_id_replaces_the_command() {
+        let first = Arc::new(AtomicUsize::new(0));
+        let second = Arc::new(AtomicUsize::new(0));
+        let mut commands = EditorCommands::default();
+        commands.register(mock("dup", "First", &first));
+        commands.register(mock("dup", "Second", &second));
+
+        commands.trigger("dup");
+        assert_eq!(first.load(Ordering::Relaxed), 0);
+        assert_eq!(second.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn default_run_context_refocuses_the_previous_view() {
+        assert!(CommandRunContext::default().focus_previous_view);
+    }
+}

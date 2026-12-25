@@ -39,3 +39,44 @@ impl AppSettings {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn human_numbers_are_truncated_to_two_decimals() {
+        let settings = AppSettings {
+            editor: EditorSettings {
+                font_size: 14.004,
+                line_height: 1.678,
+            },
+        };
+
+        let content = toml::to_string(&settings).unwrap();
+        assert!(content.contains("font_size = 14.0"), "{content}");
+        assert!(content.contains("line_height = 1.67"), "{content}");
+    }
+
+    #[test]
+    fn settings_round_trip_through_toml() {
+        let settings = AppSettings {
+            editor: EditorSettings {
+                font_size: 16.5,
+                line_height: 1.5,
+            },
+        };
+
+        let content = toml::to_string(&settings).unwrap();
+        let parsed: AppSettings = toml::from_str(&content).unwrap();
+        assert_eq!(parsed.editor.font_size, 16.5);
+        assert_eq!(parsed.editor.line_height, 1.5);
+    }
+
+    #[test]
+    fn default_settings_use_the_documented_values() {
+        let settings = AppSettings::default();
+        assert_eq!(settings.editor.font_size, 14.0);
+        assert_eq!(settings.editor.line_height, 1.6);
+    }
+}

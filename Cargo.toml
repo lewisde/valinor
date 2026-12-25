@@ -3,10 +3,10 @@ name = "Valinor"
 version = "0.29.0"
 edition = "2024"
 description = "A code editor built with Freya and Rust"
-authors = ["David Lewis <lewisde@gmail.com", "Marc Espín <mespinsanz@gmail.com>"]
+authors = ["David Lewis <lewisde@gmail.com>", "Marc Espín <mespinsanz@gmail.com>"]
 license = "MIT"
 readme = "README.md"
-repository = "https://github.com/marc2332/Valinor"
+repository = "https://github.com/lewisde/Valinor"
 
 [features]
 devtools = ["freya/devtools"]

@@ -90,3 +90,96 @@ impl FileExplorerState {
         self.git_statuses.get(path).copied()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::views::file_explorer::file_explorer_ui::FolderState;
+
+    /// `FileExplorerState::new()` needs a renderer context for the unique
+    /// accessibility id, so build the state directly instead.
+    fn state() -> FileExplorerState {
+        FileExplorerState {
+            folders: Vec::new(),
+            focus_id: AccessibilityId(1),
+            git_statuses: HashMap::new(),
+        }
+    }
+
+    fn folder(path: &str) -> ExplorerItem {
+        ExplorerItem::Folder {
+            path: PathBuf::from(path),
+            state: FolderState::Closed,
+        }
+    }
+
+    #[test]
+    fn open_folder_appends_new_roots() {
+        let mut state = state();
+        state.open_folder(folder("/proj"));
+        state.open_folder(ExplorerItem::File {
+            path: PathBuf::from("/other"),
+        });
+
+        assert_eq!(state.folders.len(), 2);
+        assert_eq!(state.folders[0].path(), Path::new("/proj"));
+        assert_eq!(state.folders[1].path(), Path::new("/other"));
+    }
+
+    #[test]
+    fn open_folder_replaces_an_existing_root_in_place() {
+        let mut state = state();
+        state.open_folder(folder("/proj"));
+        state.open_folder(ExplorerItem::File {
+            path: PathBuf::from("/other"),
+        });
+
+        // Same path again: replaced, not duplicated.
+        state.open_folder(folder("/proj"));
+
+        assert_eq!(state.folders.len(), 2);
+        assert_eq!(state.folders[0].path(), Path::new("/proj"));
+    }
+
+    #[test]
+    fn remove_folder_drops_only_its_own_git_statuses() {
+        let mut state = state();
+        state.open_folder(folder("/proj"));
+        let mut statuses = HashMap::new();
+        statuses.insert(
+            PathBuf::from("/proj/src/a.rs"),
+            GitChange {
+                added: 1,
+                deleted: 0,
+                kind: Some(GitStatusKind::Added),
+            },
+        );
+        statuses.insert(PathBuf::from("/proj/src"), GitChange::default());
+        // Shares a string prefix with "/proj" but not a path prefix.
+        statuses.insert(PathBuf::from("/project/b.rs"), GitChange::default());
+        state.set_git_statuses(statuses);
+
+        state.remove_folder(&PathBuf::from("/proj"));
+
+        assert!(state.folders.is_empty());
+        assert!(state.git_status_for(Path::new("/proj/src/a.rs")).is_none());
+        assert!(state.git_status_for(Path::new("/proj/src")).is_none());
+        assert!(state.git_status_for(Path::new("/project/b.rs")).is_some());
+    }
+
+    #[test]
+    fn git_status_for_returns_the_stored_change() {
+        let mut state = state();
+        let change = GitChange {
+            added: 2,
+            deleted: 1,
+            kind: Some(GitStatusKind::Modified),
+        };
+        state
+            .git_statuses
+            .insert(PathBuf::from("/proj/a.rs"), change);
+
+        assert_eq!(state.git_status_for(Path::new("/proj/a.rs")), Some(change));
+        assert_eq!(state.git_status_for(Path::new("/proj/missing.rs")), None);
+    }
+}
