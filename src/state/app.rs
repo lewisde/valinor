@@ -791,7 +791,7 @@ mod tests {
         atomic::{AtomicU64, Ordering},
     };
 
-    use freya::prelude::*;
+    // use freya::prelude::*;
 
     use crate::{
         fs::FSLocal,

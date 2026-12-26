@@ -65,15 +65,13 @@ impl Component for Commander {
                         }
                     }
                 }
-                Code::ArrowUp => {
-                    if filtered_commands_len > 0 {
-                        let current = (*selected.read()).min(filtered_commands_len - 1);
-                        selected.set(if current == 0 {
-                            filtered_commands_len - 1
-                        } else {
-                            current - 1
-                        });
-                    }
+                Code::ArrowUp if filtered_commands_len > 0 => {
+                    let current = (*selected.read()).min(filtered_commands_len - 1);
+                    selected.set(if current == 0 {
+                        filtered_commands_len - 1
+                    } else {
+                        current - 1
+                    });
                 }
                 _ => {}
             }
