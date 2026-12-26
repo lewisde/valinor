@@ -37,6 +37,9 @@ serde = { version = "1.0.200", features = ["derive"] }
 serde_json = "1"
 include_dir = "0.7"
 home = "0.5.9"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }
+url = "2.5"
 
 tracing = "0.1.40"
 tracing-subscriber = { version = "0.3.18", features = ["env-filter"] }
@@ -68,7 +71,8 @@ tree-sitter-zig = "1.1"
 tree-sitter-swift = "0.7"
 tree-sitter-elixir = "0.3"
 tree-sitter-diff = "0.1"
-packager = "0.3.0"
+tree-sitter-make = "1.1.1"
+tree-sitter-dockerfile-orchard = "0.1"
 [target.'cfg(target_os = "linux")'.dependencies]
 xcursor = "0.3"
 
@@ -80,6 +84,8 @@ bindgen = { path = "vendor/bindgen" }
 
 [dev-dependencies]
 criterion = "0.8.2"
+# Used only by unit tests that load grammars with tree_sitter::Parser.
+tree-sitter = "0.26.9"
 
 [[bench]]
 name = "valinor"

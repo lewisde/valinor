@@ -29,6 +29,9 @@ impl Default for EditorSettings {
 #[derive(Serialize, Deserialize, Debug, Default)]
 pub struct AppSettings {
     pub(crate) editor: EditorSettings,
+    /// Local AI endpoint and model choices. Off by default.
+    #[serde(default)]
+    pub(crate) ai: crate::llm::AiSettings,
 }
 
 impl AppSettings {
@@ -51,6 +54,7 @@ mod tests {
                 font_size: 14.004,
                 line_height: 1.678,
             },
+            ai: Default::default(),
         };
 
         let content = toml::to_string(&settings).unwrap();
@@ -65,12 +69,21 @@ mod tests {
                 font_size: 16.5,
                 line_height: 1.5,
             },
+            ai: Default::default(),
         };
 
         let content = toml::to_string(&settings).unwrap();
         let parsed: AppSettings = toml::from_str(&content).unwrap();
         assert_eq!(parsed.editor.font_size, 16.5);
         assert_eq!(parsed.editor.line_height, 1.5);
+    }
+
+    #[test]
+    fn settings_files_without_an_ai_section_still_load() {
+        let content = "[editor]\nfont_size = 14.0\nline_height = 1.6\n";
+        let parsed: AppSettings = toml::from_str(content).unwrap();
+        assert_eq!(parsed.ai, Default::default());
+        assert!(!parsed.ai.enabled);
     }
 
     #[test]
