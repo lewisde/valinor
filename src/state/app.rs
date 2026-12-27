@@ -95,6 +95,15 @@ impl Channel {
 pub enum EditorSidePanel {
     #[default]
     FileExplorer,
+    Agent,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TopMenu {
+    File,
+    Edit,
+    View,
+    AI,
 }
 
 pub struct AppState {
@@ -119,6 +128,10 @@ pub struct AppState {
     pub terminal_visible: bool,
     pub terminal_handle: Option<TerminalHandle>,
     pub terminal_focus_id: AccessibilityId,
+
+    pub agent_chat: super::AgentChatState,
+    pub agent_panel_visible: bool,
+    pub open_menu: Option<TopMenu>,
 
     pub task_sender: UnboundedSender<AppTask>,
 }
@@ -175,6 +188,9 @@ impl AppState {
             terminal_visible: false,
             terminal_handle: None,
             terminal_focus_id: AccessibilityId::new_unique(),
+            agent_chat: crate::state::AgentChatState::default(),
+            agent_panel_visible: false,
+            open_menu: None,
             task_sender,
         }
     }
@@ -882,7 +898,10 @@ mod tests {
             file_icons: FileIcons::new(),
             terminal_visible: false,
             terminal_handle: None,
+            open_menu: None,
             terminal_focus_id: next_node_id(),
+            agent_chat: crate::state::AgentChatState::default(),
+            agent_panel_visible: false,
             task_sender,
         }
     }

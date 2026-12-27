@@ -31,6 +31,8 @@ pub struct EditorTab {
     pub(crate) focus_id: AccessibilityId,
     pub(crate) path: PathBuf,
     pub(crate) icon: freya::prelude::Bytes,
+    pub(crate) scroll_controller: Option<freya::prelude::ScrollController>,
+    pub(crate) needs_scroll_to_cursor: bool,
 }
 
 impl PanelTab for EditorTab {
@@ -52,12 +54,16 @@ impl PanelTab for EditorTab {
     fn render(&self) -> fn(&TabProps) -> Element {
         |props| {
             let tab_id = props.tab_id;
-            let radio_app_state = use_radio(Channel::follow_tab(tab_id));
-            // A Copy value read: no need for a reactive slice.
-            let focus_id = radio_app_state
-                .read()
-                .editor_tab(tab_id)
-                .map(|tab| tab.focus_id);
+            let mut radio_app_state = use_radio(Channel::follow_tab(tab_id));
+            let scroll_controller = use_scroll_controller(ScrollConfig::default);
+            let (focus_id, needs_scroll_to_cursor) = {
+                let app = radio_app_state.read();
+                let tab = app.editor_tab(tab_id);
+                (
+                    tab.map(|tab| tab.focus_id),
+                    tab.map(|t| t.needs_scroll_to_cursor).unwrap_or(false),
+                )
+            };
             let editor = radio_app_state.slice_mut_current(move |s| {
                 &mut s
                     .editor_tab_mut(tab_id)
@@ -65,12 +71,63 @@ impl PanelTab for EditorTab {
                     .data
             });
             let Some(focus_id) = focus_id else {
-                // The tab was closed; the selector above is never invoked.
                 return rect().into_element();
             };
+
+            let font_size = radio_app_state.read().font_size();
+            let line_height = radio_app_state.read().line_height();
+
+            // When the agent (or "open at line") moves the cursor/selection programmatically,
+            // reveal it in the editor viewport.
+            if needs_scroll_to_cursor {
+                let viewport_ready = {
+                    // Ensure metrics are available (measure needs render/root font context).
+                    {
+                        let mut app = radio_app_state.write_channel(Channel::follow_tab(tab_id));
+                        if let Some(tab) = app.editor_tab_mut(tab_id) {
+                            tab.data.measure(font_size, "Jetbrains Mono");
+                        }
+                    }
+                    let app = radio_app_state.read();
+                    if let Some(tab) = app.editor_tab(tab_id) {
+                        let lh = (font_size * line_height).floor();
+                        let _ = tab.data.scroll_to_cursor(scroll_controller, lh);
+                        tab.data.viewport.width > 0.0 && tab.data.viewport.height > 0.0 && lh > 0.0
+                    } else {
+                        true
+                    }
+                };
+                // Clear only once viewport+metrics are ready; otherwise retry on next render.
+                let mut app = radio_app_state.write_channel(Channel::follow_tab(tab_id));
+                if let Some(tab) = app.editor_tab_mut(tab_id) {
+                    if tab.scroll_controller.is_none() {
+                        tab.scroll_controller = Some(scroll_controller);
+                    }
+                    if viewport_ready {
+                        tab.needs_scroll_to_cursor = false;
+                    }
+                }
+            } else {
+                // Keep controller available for programmatic scroll requests (agent highlight).
+                // Avoid writing every render.
+                let needs_store = radio_app_state
+                    .read()
+                    .editor_tab(tab_id)
+                    .is_some_and(|tab| tab.scroll_controller.is_none());
+                if needs_store {
+                    let mut app = radio_app_state.write_channel(Channel::follow_tab(tab_id));
+                    if let Some(tab) = app.editor_tab_mut(tab_id)
+                        && tab.scroll_controller.is_none()
+                    {
+                        tab.scroll_controller = Some(scroll_controller);
+                    }
+                }
+            }
+
             CodeEditor::new(editor.into_writable(), focus_id)
-                .font_size(radio_app_state.read().font_size())
-                .line_height(radio_app_state.read().line_height())
+                .font_size(font_size)
+                .line_height(line_height)
+                .scroll_controller(scroll_controller)
                 .on_pre_key_down(|e: Event<KeyboardEventData>| {
                     e.stop_propagation();
                     let alt = is_alt(e.modifiers);
@@ -121,6 +178,8 @@ impl EditorTab {
             transport,
             path,
             icon,
+            scroll_controller: None,
+            needs_scroll_to_cursor: false,
         }
     }
 
@@ -167,6 +226,34 @@ impl EditorTab {
 
         // Dont create the same tab twice
         if !app_state.push_tab(tab, app_state.focused_panel) {
+            // Tab already exists: if a line was requested, jump to it.
+            if let Some(line) = line {
+                let content_id = path.to_string_lossy().into_owned();
+                if let Some(existing_id) = app_state.tabs.iter().find_map(|(id, t)| {
+                    if t.get_data().content_id == content_id {
+                        Some(*id)
+                    } else {
+                        None
+                    }
+                }) {
+                    let font_size = app_state.font_size();
+                    if let Some(tab) = app_state.editor_tab_mut(existing_id) {
+                        move_cursor_to_line(tab, line);
+                        tab.data.measure(font_size, "Jetbrains Mono");
+                        tab.needs_scroll_to_cursor = true;
+                    }
+                    // focus existing tab
+                    if let Some((panel_id, _)) = app_state
+                        .panel_tree
+                        .as_ref()
+                        .and_then(|tree| tree.find_tab(&existing_id))
+                    {
+                        app_state.focused_panel = Some(panel_id);
+                        app_state.focus_tab(panel_id, Some(existing_id));
+                    }
+                    app_state.focused_view = crate::state::EditorView::Panels;
+                }
+            }
             return;
         }
 
@@ -276,4 +363,5 @@ fn move_cursor_to_line(editor_tab: &mut EditorTab, line: usize) {
     let selection = editor_tab.data.selection_mut();
     selection.set_as_cursor();
     selection.move_to(utf16_pos);
+    editor_tab.needs_scroll_to_cursor = true;
 }

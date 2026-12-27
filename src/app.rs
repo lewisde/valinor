@@ -1,8 +1,9 @@
 use crate::components::StatusBar;
-use crate::components::{EditorTabButton, EmptyPanel};
+use crate::components::{EditorTabButton, EmptyPanel, menu_bar};
 use crate::settings::watch_settings;
 use crate::state::{EditorSidePanel, EditorView, TabProps};
 use crate::theme::github_dark_theme;
+use crate::views::agent_panel::agent_panel_ui::AgentPanel;
 use crate::views::commander::commander_ui::Commander;
 use crate::views::file_explorer::FileExplorer;
 use crate::views::file_explorer::file_explorer_ui::{
@@ -226,12 +227,14 @@ impl App for AppView {
             app_state.commit_tab_switcher();
         };
 
-        let (focused_view, side_panel, terminal_visible) = {
+        let (focused_view, side_panel, terminal_visible, agent_panel_visible, open_menu) = {
             let app_state = radio_app_state.read();
             (
                 app_state.focused_view,
                 app_state.side_panel,
                 app_state.terminal_visible,
+                app_state.agent_panel_visible,
+                app_state.open_menu,
             )
         };
 
@@ -412,7 +415,7 @@ impl App for AppView {
                 .background((255, 255, 255, 0.08)),
         );
 
-        // Wrap docking area with optional side panel
+        // Wrap docking area with optional side panels (left: explorer, right: agent chat)
         let main_container = {
             let mut container = ResizableContainer::new().direction(Direction::Horizontal);
 
@@ -422,16 +425,31 @@ impl App for AppView {
                         .key("side-panel")
                         .min_size(1.)
                         .child(match panel {
-                            EditorSidePanel::FileExplorer => FileExplorer,
+                            EditorSidePanel::FileExplorer => {
+                                rect().expanded().child(FileExplorer).into_element()
+                            }
+                            EditorSidePanel::Agent => {
+                                // Agent is shown on the right panel; keep left slot as explorer fallback.
+                                rect().expanded().child(FileExplorer).into_element()
+                            }
                         }),
                 );
             }
 
             container = container.panel(
                 ResizablePanel::new(PanelSize::percent(100.))
-                    .key(("docking-area", side_panel.is_some()))
+                    .key(("docking-area", side_panel.is_some(), agent_panel_visible))
                     .child(docking_area),
             );
+
+            if agent_panel_visible {
+                container = container.panel(
+                    ResizablePanel::new(PanelSize::px(360.))
+                        .key("agent-panel")
+                        .min_size(200.)
+                        .child(rect().expanded().child(AgentPanel).into_element()),
+                );
+            }
 
             container
         };
@@ -443,6 +461,7 @@ impl App for AppView {
             .expanded()
             .on_global_key_down(on_global_key_down)
             .on_global_key_up(on_global_key_up)
+            .child(menu_bar(open_menu, radio_app_state))
             .maybe_child(
                 (focused_view == EditorView::Commander).then_some(Commander { editor_commands }),
             )
@@ -467,7 +486,7 @@ impl App for AppView {
             )
             .child(
                 rect()
-                    .height(Size::func(|ctx| Some(ctx.parent - 31.)))
+                    .height(Size::func(|ctx| Some(ctx.parent - 31. - 34.)))
                     .child(if terminal_visible {
                         // Distinct key so Freya doesn't reuse the horizontal
                         // main_container's ResizableContext for this split.

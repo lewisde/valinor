@@ -1,5 +1,6 @@
 #![allow(non_snake_case)]
 
+pub mod agent_tools;
 pub mod app;
 pub mod components;
 pub mod fs;

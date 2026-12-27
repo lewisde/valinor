@@ -296,6 +296,21 @@ impl Client {
     where
         F: FnMut(SseEvent),
     {
+        self.chat_stream_cancellable(messages, tools, None, &mut on_event)
+            .await
+    }
+
+    /// Like `chat_stream`, but stops early when `cancel` is set.
+    pub async fn chat_stream_cancellable<F>(
+        &self,
+        messages: &[ChatMessage],
+        tools: &[ToolDefinition],
+        cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+        on_event: &mut F,
+    ) -> Result<StreamAccumulator, LlmError>
+    where
+        F: FnMut(SseEvent),
+    {
         let model = self.request_model().await?;
         let body = build_request(&model, messages, tools, true);
         let http = self.http.clone();
@@ -333,6 +348,13 @@ impl Client {
         let mut accumulator = StreamAccumulator::default();
         let mut saw_done = false;
         while let Some(event) = receiver.next().await {
+            if cancel
+                .as_ref()
+                .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+            {
+                handle.abort();
+                return Err(LlmError::Protocol("cancelled".into()));
+            }
             let event = event?;
             if let SseEvent::Chunk(chunk) = &event {
                 accumulator.apply(chunk);
@@ -343,6 +365,14 @@ impl Client {
                 saw_done = true;
                 break;
             }
+        }
+
+        if cancel
+            .as_ref()
+            .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+        {
+            handle.abort();
+            return Err(LlmError::Protocol("cancelled".into()));
         }
 
         if saw_done {

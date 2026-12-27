@@ -1,3 +1,4 @@
+pub mod agent;
 mod app;
 pub mod commands;
 pub mod file_icons;
@@ -6,6 +7,7 @@ mod panels_tabs;
 mod settings;
 mod views;
 
+pub use agent::*;
 pub use app::*;
 pub use commands::*;
 pub use file_icons::FileIcons;
