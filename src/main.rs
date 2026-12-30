@@ -62,7 +62,8 @@ fn main() {
         LaunchConfig::default().with_window(
             WindowConfig::new_app(AppView(args.clone()))
                 .with_size(1100.0, 800.0)
-                .with_title("Valinor"),
+                .with_title("Valinor")
+                .with_app_id("valinor"),
         ),
     );
 }
